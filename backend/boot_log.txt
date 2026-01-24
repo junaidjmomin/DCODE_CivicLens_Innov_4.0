@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "C:\Users\Athrava\Desktop\know\backend\main.py", line 13, in <module>
+    from app.routers import auth, issues, analytics, blockchain, wards
+  File "C:\Users\Athrava\Desktop\know\backend\app\routers\__init__.py", line 3, in <module>
+    from app.routers import auth, issues, analytics, blockchain, wards
+  File "C:\Users\Athrava\Desktop\know\backend\app\routers\issues.py", line 23, in <module>
+    from app.services.ai_vision import analyze_civic_issue
+  File "C:\Users\Athrava\Desktop\know\backend\app\services\__init__.py", line 7, in <module>
+    from app.services.blockchain_service import (
+ImportError: cannot import name 'verify_transaction' from 'app.services.blockchain_service' (C:\Users\Athrava\Desktop\know\backend\app\services\blockchain_service.py)

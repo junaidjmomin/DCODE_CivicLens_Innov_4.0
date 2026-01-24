@@ -1,0 +1,41 @@
+Traceback (most recent call last):
+  File "C:\Users\Athrava\Desktop\know\backend\main.py", line 11, in <module>
+    from app.core.config import settings
+  File "C:\Users\Athrava\Desktop\know\backend\app\core\__init__.py", line 3, in <module>
+    from app.core.config import settings
+  File "C:\Users\Athrava\Desktop\know\backend\app\core\config.py", line 70, in <module>
+    settings = get_settings()
+  File "C:\Users\Athrava\Desktop\know\backend\app\core\config.py", line 66, in get_settings
+    return Settings()
+  File "C:\FOSSEE\KiCad\bin\Lib\site-packages\pydantic_settings\main.py", line 71, in __init__
+    super().__init__(
+  File "C:\FOSSEE\KiCad\bin\Lib\site-packages\pydantic\main.py", line 164, in __init__
+    __pydantic_self__.__pydantic_validator__.validate_python(data, self_instance=__pydantic_self__)
+pydantic_core._pydantic_core.ValidationError: 9 validation errors for Settings
+secret_key
+  Extra inputs are not permitted [type=extra_forbidden, input_value='civiclens-secret-key-change-in-production-2026', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+groq_api_key
+  Extra inputs are not permitted [type=extra_forbidden, input_value='gsk_28XPUIlhwwcpX2Xx5jc5...ilWX7UGK0IUSEAse0y2cR0l', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+sepolia_rpc_url
+  Extra inputs are not permitted [type=extra_forbidden, input_value='https://eth-sepolia.g.al...2/dwNOhgNabPE743Ur38rIa', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+pinata_api_key
+  Extra inputs are not permitted [type=extra_forbidden, input_value='f6ae8da03d92c3d8001c', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+pinata_secret_key
+  Extra inputs are not permitted [type=extra_forbidden, input_value='750c76f4f49cbdea1e75eb96...360d6956f6099a1cd6d62ac', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+ipfs_gateway
+  Extra inputs are not permitted [type=extra_forbidden, input_value='https://gateway.pinata.cloud/ipfs/', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+huggingface_api_key
+  Extra inputs are not permitted [type=extra_forbidden, input_value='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', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+vite_api_url
+  Extra inputs are not permitted [type=extra_forbidden, input_value='http://localhost:8000/api/v1', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden
+expo_public_api_url
+  Extra inputs are not permitted [type=extra_forbidden, input_value='http://192.168.1.100:8000/api/v1', input_type=str]
+    For further information visit https://errors.pydantic.dev/2.5/v/extra_forbidden

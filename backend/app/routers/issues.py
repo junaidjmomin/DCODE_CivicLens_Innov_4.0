@@ -243,13 +243,20 @@ async def create_issue(
     
     # ===== PRIORITY OVERRIDE =====
     # Check if issue is near sensitive locations (hospitals, schools, etc.)
-    priority_override_result = await priority_override_service.calculate_priority_override(
-        lat=latitude,
-        lng=longitude,
+    # Map priority enum to int (1-10) for the override service
+    priority_map_int = {
+        IssuePriority.CRITICAL: 8,
+        IssuePriority.HIGH: 6,
+        IssuePriority.MEDIUM: 4,
+        IssuePriority.LOW: 2
+    }
+    base_priority_int = priority_map_int.get(priority, 4)
+    
+    priority_override_result = priority_override_service.calculate_priority_override(
+        base_priority=base_priority_int,
         issue_type=issue_type_enum.value,
-        base_priority=priority.value,
-        ai_severity=severity,
-        risk_score=risk_scores["total"]
+        latitude=latitude,
+        longitude=longitude
     )
     
     # Apply priority override if boosted
