@@ -9,6 +9,13 @@ import json
 import httpx
 from typing import Optional, Dict, Any
 from datetime import datetime
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load environment variables from backend/.env
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+ENV_PATH = BACKEND_DIR / ".env"
+load_dotenv(ENV_PATH)
 
 PINATA_API_KEY = os.getenv("PINATA_API_KEY", "")
 PINATA_SECRET_KEY = os.getenv("PINATA_SECRET_KEY", "")

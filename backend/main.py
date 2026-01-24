@@ -15,10 +15,11 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from app.core.config import settings
 from app.core.database import engine, Base
-from app.routers import auth, issues, analytics, blockchain, wards, funds
+from app.routers import auth, issues, analytics, blockchain, wards, funds, system_monitoring
 from app.routers.websocket import router as websocket_router
 
 # Import models to register them with Base.metadata
@@ -91,6 +92,7 @@ app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["Analytic
 app.include_router(blockchain.router, prefix="/api/v1/blockchain", tags=["Blockchain"])
 app.include_router(wards.router, prefix="/api/v1/wards", tags=["Wards"])
 app.include_router(funds.router, prefix="/api/v1/funds", tags=["Funds"])
+app.include_router(system_monitoring.router, prefix="/api/v1/monitoring", tags=["System Monitoring"])
 
 # Mount static files for uploads
 import os
@@ -106,13 +108,28 @@ app.include_router(websocket_router, tags=["WebSocket"])
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Detailed health check endpoint."""
-    return {
-        "status": "healthy",
-        "database": "connected",
-        "redis": "connected",
-        "blockchain": "connected",
-        "ai_service": "available"
-    }
+    try:
+        from app.services.system_monitoring import system_monitoring_service
+        
+        # Get comprehensive health status
+        health_status = await system_monitoring_service.get_system_status_dashboard()
+        
+        return {
+            "status": health_status["overall_status"],
+            "database": "connected" if health_status["service_health"]["health_percentage"] > 0 else "disconnected",
+            "services": health_status["service_health"]["services"],
+            "performance": health_status["performance_summary"],
+            "last_updated": health_status["last_updated"],
+            "active_alerts": health_status["active_alerts"]["total"]
+        }
+    except Exception as e:
+        return {
+            "status": "unhealthy",
+            "error": str(e),
+            "database": "unknown",
+            "services": {},
+            "last_updated": datetime.utcnow().isoformat()
+        }
 
 # Serve Dashboard Production Build
 dashboard_dir = os.path.abspath(os.path.join(os.getcwd(), "..", "dashboard", "dist"))

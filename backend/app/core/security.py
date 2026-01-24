@@ -98,4 +98,27 @@ async def require_role(required_roles: list):
                 detail="Insufficient permissions"
             )
         return current_user
+
+
+async def get_optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))
+) -> Optional[dict]:
+    """Get current user if authenticated, otherwise return None."""
+    if credentials is None:
+        return None
+    
+    try:
+        token = credentials.credentials
+        payload = decode_access_token(token)
+        user_id = payload.get("sub")
+        if user_id is None:
+            return None
+        
+        return {
+            "id": user_id,
+            "role": payload.get("role"),
+            "email": payload.get("email")
+        }
+    except Exception:
+        return None
     return role_checker

@@ -441,6 +441,7 @@ function Dashboard() {
                             <th>Status</th>
                             <th>Risk Score</th>
                             <th>Blockchain</th>
+                            <th>IPFS</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -480,10 +481,28 @@ function Dashboard() {
                                         <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Pending</span>
                                     )}
                                 </td>
+                                <td>
+                                    {issue.ipfs_hash ? (
+                                        <a
+                                            href={`https://gateway.pinata.cloud/ipfs/${issue.ipfs_hash}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title="View on IPFS"
+                                            style={{ color: '#06b6d4' }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                                                <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#06b6d4' }} />
+                                                IPFS
+                                            </div>
+                                        </a>
+                                    ) : (
+                                        <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>—</span>
+                                    )}
+                                </td>
                             </tr>
                         )) : (
                             <tr>
-                                <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                                <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
                                     {loading ? 'Loading issues...' : 'No high-priority issues found'}
                                 </td>
                             </tr>

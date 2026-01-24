@@ -7,6 +7,7 @@ Core model for civic issue tracking with AI analysis and blockchain references.
 import uuid
 from datetime import datetime
 from sqlalchemy import Column, String, Integer, Float, DateTime, ForeignKey, Text, Boolean
+from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.sqlite import JSON
 import enum
 
@@ -116,6 +117,9 @@ class Issue(Base):
     # SLA tracking
     expected_resolution_date = Column(DateTime, nullable=True)
     sla_breached = Column(Boolean, default=False)
+    
+    # Relationships
+    disbursements = relationship("FundDisbursement", back_populates="issue")
     
     def __repr__(self):
         return f"<Issue {self.tracking_id} - {self.issue_type} ({self.status})>"

@@ -224,7 +224,7 @@ function IssueMap() {
                                         }}
                                     >
                                         <Popup>
-                                            <div style={{ color: '#1e293b', minWidth: '200px' }}>
+                                            <div style={{ color: '#1e293b', minWidth: '220px' }}>
                                                 <h4 style={{ margin: '0 0 0.5rem 0' }}>
                                                     {typeIcons[issue.issue_type] || '📍'} {issue.title || 'Untitled Issue'}
                                                 </h4>
@@ -250,6 +250,28 @@ function IssueMap() {
                                                         {issue.status}
                                                     </span>
                                                 </p>
+                                                <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid #e2e8f0' }}>
+                                                    {issue.blockchain_tx_create && (
+                                                        <a
+                                                            href={`https://sepolia.etherscan.io/tx/${issue.blockchain_tx_create}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            style={{ color: '#8b5cf6', fontSize: '0.75rem', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                                                        >
+                                                            ⛓️ Blockchain
+                                                        </a>
+                                                    )}
+                                                    {issue.ipfs_hash && (
+                                                        <a
+                                                            href={`https://gateway.pinata.cloud/ipfs/${issue.ipfs_hash}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            style={{ color: '#06b6d4', fontSize: '0.75rem', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                                                        >
+                                                            📦 IPFS
+                                                        </a>
+                                                    )}
+                                                </div>
                                             </div>
                                         </Popup>
                                     </CircleMarker>

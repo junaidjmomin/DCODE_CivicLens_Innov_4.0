@@ -237,3 +237,84 @@ async def send_notification(user_id: str, notification: dict):
     }
     
     await manager.send_to_user(user_id, event)
+
+
+# ============ Budget-Specific Event Broadcasting Functions ============
+
+async def broadcast_budget_change(budget_data: dict):
+    """Broadcast when budget data changes."""
+    event = {
+        "type": "BUDGET_CHANGE",
+        "timestamp": datetime.utcnow().isoformat(),
+        "data": budget_data
+    }
+    
+    # Send to dashboards for real-time updates
+    await manager.broadcast_to_dashboards(event)
+
+
+async def broadcast_disbursement_update(disbursement_data: dict):
+    """Broadcast when a disbursement is processed."""
+    event = {
+        "type": "DISBURSEMENT_UPDATE",
+        "timestamp": datetime.utcnow().isoformat(),
+        "data": disbursement_data
+    }
+    
+    # Send to dashboards
+    await manager.broadcast_to_dashboards(event)
+    
+    # Send to relevant ward if available
+    ward_id = disbursement_data.get("ward_id")
+    if ward_id:
+        await manager.send_to_ward(ward_id, event)
+
+
+async def broadcast_threshold_warning(warning_data: dict):
+    """Broadcast budget threshold warnings."""
+    event = {
+        "type": "THRESHOLD_WARNING",
+        "timestamp": datetime.utcnow().isoformat(),
+        "data": {
+            "message": f"⚠️ Budget Alert: {warning_data.get('message')}",
+            "budget_id": warning_data.get("budget_id"),
+            "department": warning_data.get("department"),
+            "threshold_type": warning_data.get("threshold_type"),  # warning, critical, depleted
+            "current_utilization": warning_data.get("current_utilization"),
+            "details": warning_data
+        }
+    }
+    
+    # Broadcast to all dashboards immediately
+    await manager.broadcast_to_dashboards(event)
+
+
+async def broadcast_fund_tracking_update(fund_data: dict):
+    """Broadcast fund tracking updates."""
+    event = {
+        "type": "FUND_TRACKING_UPDATE",
+        "timestamp": datetime.utcnow().isoformat(),
+        "data": fund_data
+    }
+    
+    # Send to dashboards
+    await manager.broadcast_to_dashboards(event)
+
+
+async def broadcast_ai_analysis_complete(analysis_data: dict):
+    """Broadcast when AI budget analysis is complete."""
+    event = {
+        "type": "AI_ANALYSIS_COMPLETE",
+        "timestamp": datetime.utcnow().isoformat(),
+        "data": {
+            "message": f"🤖 AI Analysis Complete: {analysis_data.get('analysis_type')}",
+            "analysis_type": analysis_data.get("analysis_type"),
+            "department": analysis_data.get("department"),
+            "confidence_score": analysis_data.get("confidence_score"),
+            "key_insights": analysis_data.get("key_insights", []),
+            "details": analysis_data
+        }
+    }
+    
+    # Send to dashboards
+    await manager.broadcast_to_dashboards(event)

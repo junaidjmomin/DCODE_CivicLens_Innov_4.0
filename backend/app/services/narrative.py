@@ -94,14 +94,16 @@ async def generate_ai_summary(
     critical_issues: int,
     resolved_issues: int = 0,
     top_issue_types: Optional[List[Dict]] = None,
-    ward_data: Optional[Dict] = None
+    ward_data: Optional[Dict] = None,
+    issue_details: Optional[List[Dict]] = None
 ) -> Dict[str, Any]:
     """
     Generate AI-powered analytics summary for dashboard.
-    Uses Groq (fast) as primary, OpenAI as fallback.
+    Uses Groq (Llama) as primary, OpenAI as fallback.
+    Analyzes actual issue descriptions for intelligent insights.
     """
     
-    # Build context for AI
+    # Build detailed context for AI
     context = f"""
 Current civic issue metrics:
 - Total active issues: {total_issues}
@@ -111,29 +113,57 @@ Current civic issue metrics:
 """
     
     if top_issue_types:
-        context += "\nTop issue types:\n"
-        for item in top_issue_types[:5]:
+        context += "\nIssue type distribution:\n"
+        for item in top_issue_types[:10]:
             context += f"- {item.get('type', 'Unknown')}: {item.get('count', 0)} issues\n"
     
     if ward_data:
-        context += f"\nHighest risk ward: {ward_data.get('name', 'Unknown')} (Risk Score: {ward_data.get('risk_score', 0)})\n"
+        context += f"\nHighest risk ward: {ward_data.get('name', 'Unknown')} (Risk Score: {ward_data.get('risk_score', 0)}, Pending: {ward_data.get('pending_issues', 0)})\n"
     
-    system_prompt = """You are a municipal analytics assistant. Generate a concise summary for civic officials.
+    # Add detailed issue information for better AI analysis
+    if issue_details:
+        context += "\nRecent issues for analysis:\n"
+        for i, issue in enumerate(issue_details[:15], 1):
+            context += f"""
+Issue {i}:
+- Type: {issue.get('type', 'unknown')}
+- Title: {issue.get('title', 'No title')}
+- Description: {issue.get('description', 'No description')[:150]}
+- Priority: {issue.get('priority', 'unknown')}
+- Location: {issue.get('address', 'Unknown location')}
+- Risk Score: {issue.get('risk_score', 0)}
+"""
+
+    system_prompt = """You are an expert municipal analytics AI assistant. Analyze the civic issue data provided and generate actionable insights for city officials.
+
+Your analysis should:
+1. Identify patterns in the issues (geographic clusters, recurring types, escalating problems)
+2. Assess risks based on issue types, priorities, and descriptions
+3. Provide specific, actionable recommendations based on the actual issues
+4. Predict potential issues based on current trends and seasonal factors
+
+Consider factors like:
+- Infrastructure degradation patterns
+- Public safety implications
+- Resource allocation needs
+- Seasonal considerations (monsoon, summer heat, etc.)
+- Geographic concentration of problems
+
 Provide a JSON response with:
 {
-    "summary": "2-3 sentence executive summary of current situation",
-    "top_risks": ["list of 3-5 key risks to address"],
-    "recommendations": ["list of 3-5 actionable recommendations"],
-    "predicted_issues": estimated number of issues expected next week based on trends
+    "summary": "3-4 sentence executive summary highlighting the most critical findings from the issue analysis",
+    "top_risks": ["list of 3-5 specific risks identified from the actual issue data"],
+    "recommendations": ["list of 3-5 actionable recommendations tailored to the specific issues found"],
+    "predicted_issues": estimated number of new issues expected next week based on trends
 }
 
-Be specific, actionable, and concise. Use professional municipal language.
+Be specific about the actual issues mentioned. Reference specific issue types and locations when relevant.
 Respond ONLY with valid JSON."""
 
-    user_prompt = f"Generate analytics summary for this data:\n{context}"
+    user_prompt = f"Analyze this civic infrastructure data and provide predictive analytics:\n{context}"
     
-    # Try Groq first (faster)
-    print("📝 Generating summary with Groq...")
+    # Try Groq first (Llama - faster)
+    print("📝 Generating AI summary with Llama via Groq...")
     result_text = await generate_with_groq(system_prompt, user_prompt)
     
     if not result_text:
@@ -152,18 +182,22 @@ Respond ONLY with valid JSON."""
                 json_end = result_text.index("```", json_start)
                 result_text = result_text[json_start:json_end]
             
-            return json.loads(result_text.strip())
+            parsed = json.loads(result_text.strip())
+            print("✅ AI summary generated successfully")
+            return parsed
         except Exception as e:
-            print(f"JSON parse error: {e}")
+            print(f"JSON parse error: {e}, response: {result_text[:200]}")
     
     # Fallback to static summary
-    return _generate_fallback_summary(total_issues, critical_issues, resolved_issues)
+    print("⚠️ Using fallback summary")
+    return _generate_fallback_summary(total_issues, critical_issues, resolved_issues, top_issue_types)
 
 
 def _generate_fallback_summary(
     total_issues: int,
     critical_issues: int,
-    resolved_issues: int
+    resolved_issues: int,
+    top_issue_types: Optional[List[Dict]] = None
 ) -> Dict[str, Any]:
     """Generate fallback summary when AI is unavailable."""
     
@@ -192,6 +226,22 @@ def _generate_fallback_summary(
     if total_issues > 100:
         top_risks.append("High volume of pending issues may overwhelm resources")
         recommendations.append("Consider additional contractor engagement for backlog clearance")
+    
+    # Add risks based on issue types
+    if top_issue_types:
+        for item in top_issue_types[:3]:
+            issue_type = item.get('type', 'unknown')
+            count = item.get('count', 0)
+            if count > 3:
+                if 'pothole' in issue_type or 'road' in issue_type:
+                    top_risks.append(f"Road infrastructure degradation: {count} active issues")
+                    recommendations.append("Schedule road maintenance crew deployment")
+                elif 'drainage' in issue_type:
+                    top_risks.append(f"Drainage system issues: {count} active - monsoon risk")
+                    recommendations.append("Prioritize drainage clearance before monsoon season")
+                elif 'garbage' in issue_type:
+                    top_risks.append(f"Sanitation concerns: {count} garbage overflow reports")
+                    recommendations.append("Increase waste collection frequency in affected areas")
     
     # Default entries if lists are empty
     if not top_risks:
