@@ -1,17 +1,12 @@
-"""
-CivicLens AI Vision Service
-
-Multi-provider AI image analysis using Gemini (primary) and OpenAI (fallback).
-Analyzes civic issue images for classification, severity, and authenticity.
-Note: Groq is used for text generation in narrative service, not for vision.
-"""
-
 import os
 import base64
 import httpx
 from typing import Optional, Dict, Any, Tuple
+from dotenv import load_dotenv
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+# Load environment variables from .env file
+load_dotenv()
+
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
@@ -25,93 +20,36 @@ ISSUE_TYPES = [
 SEVERITY_LEVELS = ["critical", "high", "medium", "low"]
 
 # System prompt for civic issue analysis
-ANALYSIS_PROMPT = """You are a civic infrastructure AI analyst for CivicLens platform. 
-Analyze the provided image of a civic issue and return a JSON response with:
+ANALYSIS_PROMPT = """You are a senior municipal infrastructure inspector. 
+Your task is to analyze the provided image of a reported civic issue and produce a high-precision technical assessment.
 
-1. "detected_type": One of: pothole, open_manhole, water_leakage, broken_streetlight, garbage_overflow, road_damage, drainage_block, illegal_construction, encroachment, other
+STRICT CLASSIFICATION TAXONOMY:
+- pothole: Depression in road surface.
+- open_manhole: Missing or broken manhole cover.
+- water_leakage: Flowing or stagnant water from pipes/mains.
+- broken_streetlight: Non-functional or physically damaged street lighting.
+- garbage_overflow: Excessive waste, dump piles, or overflowing bins.
+- road_damage: Large cracks, subsidence, or erosion of road surface.
+- drainage_block: Clogged gutters, sewage backup, or stagnant drainage water.
+- illegal_construction: Building work without safety permits or on public land.
+- encroachment: Private property or vendors blocking public footpaths/roads.
+- other: Use ONLY if none of the above apply after careful visual inspection.
 
-2. "severity_assessment": One of: critical, high, medium, low
-   - critical: Immediate danger to public safety (open manholes, large sinkholes, exposed wires)
-   - high: Significant hazard or major infrastructure damage
-   - medium: Moderate issue requiring timely attention
-   - low: Minor cosmetic or non-urgent issues
+OUTPUT JSON SPECIFICATION:
+{
+  "detected_type": "string (from taxonomy)",
+  "confidence": "float (0.0 to 1.0)",
+  "severity_assessment": "string (critical, high, medium, low)",
+  "reasoning": "Detailed technical explanation of what you see (e.g., 'Visible 10cm deep pothole in asphalt', 'Overflowing bin with plastic waste')",
+  "estimated_repair_days": "integer",
+  "estimated_repair_cost": "string (Estimated INR range, e.g. 5000-15000)",
+  "safety_risk": "boolean",
+  "recommended_department": "string (PWD, Sanitation, Water, Electrical, etc.)",
+  "authenticity_score": "float (0.0 to 1.0)"
+}
 
-3. "confidence": Float 0.0-1.0 indicating classification confidence
-
-4. "description": Brief technical description of the issue
-
-5. "estimated_repair_days": Integer estimate for repair time
-
-6. "safety_risk": Boolean - true if poses immediate public safety risk
-
-7. "authenticity_score": Float 0.0-1.0 - likelihood this is a genuine civic issue photo (not spam/fake)
-
-8. "recommended_department": Suggested municipal department (PWD, Sanitation, Electrical, Water, etc.)
-
-Respond ONLY with valid JSON, no markdown or explanation."""
-
-
-async def analyze_with_groq(image_base64: str, description: str = "") -> Optional[Dict[str, Any]]:
-    """
-    Analyze image using Groq's vision model.
-    """
-    if not GROQ_API_KEY:
-        return None
-    
-    try:
-        user_content = [
-            {"type": "text", "text": f"Analyze this civic issue image. Additional context: {description}" if description else "Analyze this civic issue image."}
-        ]
-        
-        # Groq uses llama-3.2-90b-vision-preview for vision tasks
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {GROQ_API_KEY}",
-                    "Content-Type": "application/json"
-                },
-                json={
-                    "model": "llama-3.2-90b-vision-preview",
-                    "messages": [
-                        {"role": "system", "content": ANALYSIS_PROMPT},
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "text", "text": f"Analyze this civic issue. Context: {description}" if description else "Analyze this civic issue image."},
-                                {
-                                    "type": "image_url",
-                                    "image_url": {
-                                        "url": f"data:image/jpeg;base64,{image_base64}"
-                                    }
-                                }
-                            ]
-                        }
-                    ],
-                    "temperature": 0.3,
-                    "max_tokens": 1000
-                },
-                timeout=30.0
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                content = result["choices"][0]["message"]["content"]
-                # Parse JSON from response
-                import json
-                # Clean potential markdown formatting
-                if content.startswith("```"):
-                    content = content.split("```")[1]
-                    if content.startswith("json"):
-                        content = content[4:]
-                return json.loads(content.strip())
-            else:
-                print(f"Groq API error: {response.status_code} - {response.text}")
-                return None
-                
-    except Exception as e:
-        print(f"Groq analysis error: {e}")
-        return None
+Be extremely observant. Check for background context, size of the defect, and impact on traffic/pedestrians.
+Respond ONLY with valid JSON."""
 
 
 async def analyze_with_gemini(image_base64: str, description: str = "") -> Optional[Dict[str, Any]]:
@@ -123,8 +61,8 @@ async def analyze_with_gemini(image_base64: str, description: str = "") -> Optio
     
     try:
         async with httpx.AsyncClient() as client:
-            # Gemini API endpoint
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+            # Gemini API endpoint - using gemini-2.5-flash (latest and best)
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
             
             payload = {
                 "contents": [
@@ -235,7 +173,7 @@ async def analyze_civic_issue(
 ) -> Dict[str, Any]:
     """
     Main function to analyze a civic issue image.
-    Uses Groq as primary, OpenAI as fallback.
+    Uses Gemini as primary, OpenAI as fallback.
     
     Args:
         image_data: Raw image bytes
@@ -252,6 +190,7 @@ async def analyze_civic_issue(
         "confidence": 0.5,
         "description": description or "Issue reported without image analysis",
         "estimated_repair_days": 7,
+        "estimated_repair_cost": "1000-5000",
         "safety_risk": False,
         "authenticity_score": 0.7,
         "recommended_department": "General",
@@ -312,14 +251,22 @@ async def validate_image_authenticity(image_data: bytes) -> Dict[str, Any]:
 
 
 COMPARISON_PROMPT = """You are a civic infrastructure quality auditor. 
-You are given two images: a 'BEFORE' image showing a civic issue and an 'AFTER' image showing the alleged repair/resolution.
-Analyze both images and return a JSON response with:
+You are given two images: a 'BEFORE' image showing a civic issue from the past and an 'AFTER' image showing the current state for verification.
+Perform a strict checklist-based audit to verify validation:
 
-1. "resolved": Boolean - true if the issue in the BEFORE image is clearly resolved in the AFTER image.
+CHECKLIST:
+1. QUANTIFIABLE RESOLUTION: Is the specific defect (pothole, garbage, leak) completely gone?
+2. VISUAL CONSISTENCY: Do the background landmarks (walls, trees, poles) match to confirm it's the exact same location?
+3. REPAIR QUALITY: Is the repair workmanship professional (e.g., level asphalt patch, completely cleared area)?
+4. SAFETY CHECK: Are there any leftover debris or new hazards?
+
+Return a JSON response with:
+1. "resolved": Boolean - true ONLY if all logic passes.
 2. "resolution_confidence": Float 0.0-1.0.
-3. "technical_assessment": Brief technical explanation of why it is or isn't resolved.
+3. "technical_assessment": Detailed explanation referencing the checklist points.
 4. "quality_score": Integer 1-10 (10 being perfect repair).
-5. "visual_consistency": Boolean - true if the location in both images appears to be the same based on surroundings.
+5. "visual_consistency": Boolean - true if location matches.
+6. "checklist_results": Object with boolean status for "same_location", "issue_gone", "good_quality", "safe".
 
 Respond ONLY with valid JSON."""
 
@@ -343,7 +290,7 @@ async def compare_before_after(before_image_base64: str, after_image_base64: str
         # Try Gemini first for multi-image comparison
         if GEMINI_API_KEY:
             async with httpx.AsyncClient() as client:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
                 
                 payload = {
                     "contents": [
@@ -386,54 +333,54 @@ async def compare_before_after(before_image_base64: str, after_image_base64: str
                             content = content[4:]
                     return json.loads(content.strip())
 
-        # Fallback to OpenAI or Groq
-        provider = "openai" if OPENAI_API_KEY else "groq"
-        url = "https://api.openai.com/v1/chat/completions" if provider == "openai" else "https://api.groq.com/openai/v1/chat/completions"
-        model = "gpt-4o" if provider == "openai" else "llama-3.2-90b-vision-preview"
-        key = OPENAI_API_KEY if provider == "openai" else GROQ_API_KEY
+        # Fallback to OpenAI
+        if OPENAI_API_KEY:
+            url = "https://api.openai.com/v1/chat/completions"
+            model = "gpt-4o"
+            key = OPENAI_API_KEY
 
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                url,
-                headers={
-                    "Authorization": f"Bearer {key}",
-                    "Content-Type": "application/json"
-                },
-                json={
-                    "model": model,
-                    "messages": [
-                        {"role": "system", "content": COMPARISON_PROMPT},
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "text", "text": "Compare these BEFORE and AFTER images of a civic issue."},
-                                {
-                                    "type": "image_url",
-                                    "image_url": {"url": f"data:image/jpeg;base64,{before_image_base64}"}
-                                },
-                                {
-                                    "type": "image_url",
-                                    "image_url": {"url": f"data:image/jpeg;base64,{after_image_base64}"}
-                                }
-                            ]
-                        }
-                    ],
-                    "temperature": 0.2
-                },
-                timeout=60.0
-            )
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    url,
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json"
+                    },
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": COMPARISON_PROMPT},
+                            {
+                                "role": "user",
+                                "content": [
+                                    {"type": "text", "text": "Compare these BEFORE and AFTER images of a civic issue."},
+                                    {
+                                        "type": "image_url",
+                                        "image_url": {"url": f"data:image/jpeg;base64,{before_image_base64}"}
+                                    },
+                                    {
+                                        "type": "image_url",
+                                        "image_url": {"url": f"data:image/jpeg;base64,{after_image_base64}"}
+                                    }
+                                ]
+                            }
+                        ],
+                        "temperature": 0.2
+                    },
+                    timeout=60.0
+                )
 
-            if response.status_code == 200:
-                result = response.json()
-                content = result["choices"][0]["message"]["content"]
-                import json
-                if content.startswith("```"):
-                    content = content.split("```")[1]
-                    if content.startswith("json"):
-                        content = content[4:]
-                return json.loads(content.strip())
-            
-            return default_response
+                if response.status_code == 200:
+                    result = response.json()
+                    content = result["choices"][0]["message"]["content"]
+                    import json
+                    if content.startswith("```"):
+                        content = content.split("```")[1]
+                        if content.startswith("json"):
+                            content = content[4:]
+                    return json.loads(content.strip())
+                
+        return default_response
 
     except Exception as e:
         print(f"Comparison error: {e}")
@@ -482,7 +429,7 @@ async def analyze_bill(image_data: bytes) -> Dict[str, Any]:
         # Try Gemini first
         if GEMINI_API_KEY:
             async with httpx.AsyncClient() as client:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
                 
                 payload = {
                     "contents": [
@@ -518,43 +465,43 @@ async def analyze_bill(image_data: bytes) -> Dict[str, Any]:
                             content = content[4:]
                     return json.loads(content.strip())
 
-        # Fallback to OpenAI or Groq
-        provider = "openai" if OPENAI_API_KEY else "groq"
-        url = "https://api.openai.com/v1/chat/completions" if provider == "openai" else "https://api.groq.com/openai/v1/chat/completions"
-        model = "gpt-4o" if provider == "openai" else "llama-3.2-90b-vision-preview"
-        key = OPENAI_API_KEY if provider == "openai" else GROQ_API_KEY
+        # Fallback to OpenAI
+        if OPENAI_API_KEY:
+            url = "https://api.openai.com/v1/chat/completions"
+            model = "gpt-4o"
+            key = OPENAI_API_KEY
 
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                url,
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={
-                    "model": model,
-                    "messages": [
-                        {"role": "system", "content": BILL_ANALYSIS_PROMPT},
-                        {
-                            "role": "user",
-                            "content": [
-                                {"type": "text", "text": "Extract monetary details from this bill."},
-                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
-                            ]
-                        }
-                    ],
-                    "temperature": 0.1
-                },
-                timeout=60.0
-            )
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    url,
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": BILL_ANALYSIS_PROMPT},
+                            {
+                                "role": "user",
+                                "content": [
+                                    {"type": "text", "text": "Extract monetary details from this bill."},
+                                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+                                ]
+                            }
+                        ],
+                        "temperature": 0.1
+                    },
+                    timeout=60.0
+                )
 
-            if response.status_code == 200:
-                result = response.json()
-                content = result["choices"][0]["message"]["content"]
-                if content.startswith("```"):
-                    content = content.split("```")[1]
-                    if content.startswith("json"):
-                        content = content[4:]
-                return json.loads(content.strip())
+                if response.status_code == 200:
+                    result = response.json()
+                    content = result["choices"][0]["message"]["content"]
+                    if content.startswith("```"):
+                        content = content.split("```")[1]
+                        if content.startswith("json"):
+                            content = content[4:]
+                    return json.loads(content.strip())
             
-            return default_response
+        return default_response
     except Exception as e:
         print(f"Bill analysis error: {e}")
         return default_response

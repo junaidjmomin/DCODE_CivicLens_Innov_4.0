@@ -4,6 +4,13 @@ CivicLens Backend - FastAPI Application Entry Point
 AI & Blockchain-Powered Civic Issue Monitoring Platform
 """
 
+import sys
+import asyncio
+
+# Fix for Windows Asyncio Loop causing "specified network name is no longer available" with SSL
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +21,9 @@ from app.core.database import engine, Base
 from app.routers import auth, issues, analytics, blockchain, wards, funds
 from app.routers.websocket import router as websocket_router
 
+# Import models to register them with Base.metadata
+from app.models import User, Issue, Ward, Fund, IssueUpdate
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -22,10 +32,31 @@ async def lifespan(app: FastAPI):
     print("🚀 CivicLens Backend starting up...")
     
     # Create database tables
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    
-    print("✅ Database tables created")
+    try:
+        print(f"🔗 Connecting to database...")
+        print(f"   Type: {'PostgreSQL (Cloud)' if settings.is_postgresql else 'SQLite (Local)'}")
+        print(f"   URL: {settings.async_database_url}")
+        
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        
+        print("✅ Database tables created successfully")
+        
+        if settings.is_sqlite:
+            print("⚠️ Using SQLite fallback - data will be local only")
+            print("   For shared mobile/dashboard data, configure PostgreSQL")
+        else:
+            print("🌐 Using PostgreSQL - mobile and dashboard will share data")
+            
+    except Exception as e:
+        print(f"❌ Database connection failed: {e}")
+        print("🔧 Please check your database configuration in .env file")
+        # For SQLite, we can try to continue, but log the error
+        if settings.is_sqlite:
+            print("⚠️ Continuing with SQLite - some features may not work properly")
+        else:
+            print("💥 PostgreSQL connection required for production")
+            raise  # Re-raise for PostgreSQL failures
     
     yield
     
@@ -72,17 +103,6 @@ app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
 app.include_router(websocket_router, tags=["WebSocket"])
 
 
-@app.get("/", tags=["Health"])
-async def root():
-    """Root endpoint - API health check."""
-    return {
-        "status": "healthy",
-        "service": "CivicLens API",
-        "version": "1.0.0",
-        "message": "Welcome to CivicLens - Transforming Civic Governance"
-    }
-
-
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Detailed health check endpoint."""
@@ -93,6 +113,25 @@ async def health_check():
         "blockchain": "connected",
         "ai_service": "available"
     }
+
+# Serve Dashboard Production Build
+dashboard_dir = os.path.abspath(os.path.join(os.getcwd(), "..", "dashboard", "dist"))
+print(f"🔍 Checking for dashboard at: {dashboard_dir}")
+if os.path.exists(dashboard_dir):
+    print(f"📊 Serving dashboard from {dashboard_dir}")
+    app.mount("/dashboard", StaticFiles(directory=dashboard_dir, html=True), name="dashboard")
+
+# Serve Mobile Web Production Build (Root)
+frontend_dir = os.path.abspath(os.path.join(os.getcwd(), "..", "mobile-web", "dist"))
+print(f"🔍 Checking for mobile-web at: {frontend_dir}")
+if os.path.exists(frontend_dir):
+    print(f"📱 Serving mobile-web from {frontend_dir}")
+    app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+else:
+    print("⚠️ Frontend build (dist) not found. Run 'npm run build' in mobile-web first.")
+    @app.get("/")
+    async def root():
+        return {"message": "CivicLens API is running. Frontend build not found."}
 
 
 if __name__ == "__main__":

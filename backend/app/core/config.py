@@ -13,8 +13,33 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
     
     # Database
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/civiclens"
+    database_url: str = "sqlite+aiosqlite:///./civiclens_fallback.db"
     redis_url: str = "redis://localhost:6379"
+    
+    # Production PostgreSQL URL (for reference)
+    production_database_url: str = "postgresql://neondb_owner:npg_MVL3Cqn5iQPr@ep-young-block-ahwiwizx-pooler.c-3.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    
+    @property
+    def async_database_url(self) -> str:
+        """Convert PostgreSQL URL to asyncpg format and handle SSL parameters."""
+        if self.database_url.startswith("postgresql://"):
+            # Convert to asyncpg format and remove SSL parameters (handled in connect_args)
+            url = self.database_url.replace("postgresql://", "postgresql+asyncpg://")
+            # Remove SSL parameters from URL as they'll be handled in connect_args
+            if "?" in url:
+                url = url.split("?")[0]
+            return url
+        return self.database_url
+    
+    @property
+    def is_postgresql(self) -> bool:
+        """Check if using PostgreSQL database."""
+        return "postgresql" in self.database_url
+    
+    @property
+    def is_sqlite(self) -> bool:
+        """Check if using SQLite database."""
+        return "sqlite" in self.database_url
     
     # JWT Authentication
     jwt_secret_key: str = "super-secret-key-change-in-production"

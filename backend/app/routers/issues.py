@@ -128,6 +128,7 @@ async def create_issue(
     address: Optional[str] = Form(None),
     landmark: Optional[str] = Form(None),
     issue_type: Optional[str] = Form(None),
+    ward_id: Optional[str] = Form(None),
     images: List[UploadFile] = File(default=[]),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -229,25 +230,55 @@ async def create_issue(
         location=(latitude, longitude)
     )
     
+    print(f"🤖 AI Analysis Result: {ai_result}")  # Debug logging
+    
     # Determine issue type with fuzzy mapping for robustness
     # Handle possible string equivalents of None from various frontends
-    if issue_type in ["None", "null", "undefined", ""]:
+    if issue_type in ["None", "null", "undefined", "", None]:
         issue_type = None
         
     ai_detected = ai_result.get("detected_type", "other").lower()
-    detected_type = issue_type if issue_type else ai_detected
     
-    # Aggressive Fuzzy mapping on detected type AND description
-    search_text = (detected_type + " " + (ai_result.get("description", "") or "")).lower()
+    # Priority: User selection > AI detection > Fuzzy mapping > Default
+    if issue_type and issue_type != "other":
+        # User explicitly selected a type - trust it
+        detected_type = issue_type
+        print(f"✅ Using user-selected type: {detected_type}")
+    else:
+        # Use AI detection or apply fuzzy mapping
+        detected_type = ai_detected
+        print(f"🤖 Using AI detection: {detected_type}")
     
-    if any(k in search_text for k in ["garbage", "trash", "waste", "debris", "refuse", "dump"]):
+    print(f"🔍 Detection summary: AI={ai_detected}, User={issue_type}, Selected={detected_type}")  # Debug logging
+    
+    # Enhanced Fuzzy mapping on detected type, description, AND title
+    search_text = (
+        detected_type + " " + 
+        (ai_result.get("description", "") or "") + " " + 
+        (description or "") + " " + 
+        (title or "")
+    ).lower()
+    
+    print(f"🔎 Search text for fuzzy mapping: {search_text[:100]}...")  # Debug logging
+    
+    original_type = detected_type
+    if any(k in search_text for k in ["garbage", "trash", "waste", "debris", "refuse", "dump", "litter", "rubbish"]):
         detected_type = "garbage_overflow"
-    elif any(k in search_text for k in ["pothole", "crater", "hole in road"]):
+    elif any(k in search_text for k in ["pothole", "crater", "hole in road", "road hole", "pit"]):
         detected_type = "pothole"
-    elif any(k in search_text for k in ["manhole", "drain cover"]):
+    elif any(k in search_text for k in ["manhole", "drain cover", "sewer", "open drain"]):
         detected_type = "open_manhole"
-    elif any(k in search_text for k in ["light", "lamp", "street illumination"]):
+    elif any(k in search_text for k in ["light", "lamp", "street illumination", "streetlight", "bulb"]):
         detected_type = "broken_streetlight"
+    elif any(k in search_text for k in ["water", "leak", "pipe", "burst", "flooding"]):
+        detected_type = "water_leakage"
+    elif any(k in search_text for k in ["road", "pavement", "asphalt", "cracks", "surface"]):
+        detected_type = "road_damage"
+    elif any(k in search_text for k in ["drain", "sewage", "clog", "block", "overflow"]):
+        detected_type = "drainage_block"
+    
+    if original_type != detected_type:
+        print(f"🎯 Fuzzy mapping applied: {original_type} → {detected_type}")  # Debug logging
     elif any(k in search_text for k in ["water", "leak", "pipe", "burst"]):
         detected_type = "water_leakage"
     elif any(k in search_text for k in ["road", "pavement", "asphalt", "cracks"]):
@@ -326,8 +357,17 @@ async def create_issue(
         print(f"   Reasoning: {priority_override_result['override_reasoning']}")
     
     # Identify Ward & Assign Engineer
-    ward_name = ward_service.get_ward(latitude, longitude)
-    ward_id = None
+    # Prioritize provided ward_id if available, otherwise use geolocation
+    ward_name = None
+    if ward_id:
+        result = await db.execute(select(Ward).where(Ward.id == ward_id))
+        ward = result.scalar_one_or_none()
+        if ward:
+            ward_name = ward.name
+    
+    if not ward_name:
+        ward_name = ward_service.get_ward(latitude, longitude)
+    
     assignee_id = None
     assigned_at = None
     

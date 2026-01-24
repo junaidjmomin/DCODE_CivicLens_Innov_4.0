@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse
+import os
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel
@@ -46,6 +48,22 @@ class WardResponse(BaseModel):
     
     class Config:
         from_attributes = True
+
+
+@router.get("/kml")
+async def get_ward_kml():
+    """Serve the ward boundaries KML file."""
+    kml_path = os.path.join("app", "data", "mumbai_wards.kml")
+    if not os.path.exists(kml_path):
+        # Try absolute path fallback if relative fails
+        kml_path = os.path.abspath(os.path.join(os.getcwd(), "app", "data", "mumbai_wards.kml"))
+        
+    if not os.path.exists(kml_path):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="KML file not found"
+        )
+    return FileResponse(kml_path, media_type='application/vnd.google-earth.kml+xml')
 
 
 class WardListResponse(BaseModel):

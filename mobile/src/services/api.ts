@@ -4,7 +4,7 @@
  */
 
 // Use your local network IP for physical device testing
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:8000/api/v1';
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
 // Simple in-memory token storage (for demo purposes)
 // In production, use expo-secure-store

@@ -42,21 +42,21 @@ function Dashboard() {
     useEffect(() => {
         const connectWebSocket = () => {
             try {
-                const wsUrl = window.location.hostname === 'localhost' 
+                const wsUrl = window.location.hostname === 'localhost'
                     ? 'ws://localhost:8000/ws/dashboard'
                     : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/dashboard`;
-                
+
                 wsRef.current = new WebSocket(wsUrl);
-                
+
                 wsRef.current.onopen = () => {
                     console.log('🔌 Dashboard WebSocket connected');
                     setWsConnected(true);
                 };
-                
+
                 wsRef.current.onmessage = (event) => {
                     const data = JSON.parse(event.data);
                     console.log('📨 WebSocket message:', data);
-                    
+
                     switch (data.type) {
                         case 'NEW_ISSUE':
                             setLiveUpdates(prev => [{
@@ -67,21 +67,21 @@ function Dashboard() {
                                 priorityOverride: data.data.priority_override,
                                 duplicateInfo: data.data.duplicate_info
                             }, ...prev.slice(0, 9)]);
-                            
+
                             setMetrics(prev => ({
                                 ...prev,
                                 totalIssues: prev.totalIssues + 1,
                                 pendingIssues: prev.pendingIssues + 1,
-                                criticalIssues: data.data.priority === 'critical' 
-                                    ? prev.criticalIssues + 1 
+                                criticalIssues: data.data.priority === 'critical'
+                                    ? prev.criticalIssues + 1
                                     : prev.criticalIssues
                             }));
-                            
+
                             if (['critical', 'high'].includes(data.data.priority)) {
                                 setRecentIssues(prev => [data.data, ...prev.slice(0, 4)]);
                             }
                             break;
-                            
+
                         case 'STATUS_UPDATE':
                             setLiveUpdates(prev => [{
                                 type: 'update',
@@ -89,7 +89,7 @@ function Dashboard() {
                                 time: new Date().toLocaleTimeString(),
                                 data: data.data
                             }, ...prev.slice(0, 9)]);
-                            
+
                             if (data.data.new_status === 'verified_resolved') {
                                 setMetrics(prev => ({
                                     ...prev,
@@ -98,7 +98,7 @@ function Dashboard() {
                                 }));
                             }
                             break;
-                            
+
                         case 'PRIORITY_ALERT':
                             setLiveUpdates(prev => [{
                                 type: 'alert',
@@ -107,19 +107,19 @@ function Dashboard() {
                                 data: data.data
                             }, ...prev.slice(0, 9)]);
                             break;
-                            
+
                         case 'CONNECTED':
                             console.log('✅ WebSocket confirmed:', data.message);
                             break;
                     }
                 };
-                
+
                 wsRef.current.onclose = () => {
                     console.log('🔌 WebSocket disconnected, reconnecting...');
                     setWsConnected(false);
                     setTimeout(connectWebSocket, 3000);
                 };
-                
+
                 wsRef.current.onerror = (error) => {
                     console.error('WebSocket error:', error);
                     setWsConnected(false);
@@ -129,9 +129,9 @@ function Dashboard() {
                 setWsConnected(false);
             }
         };
-        
+
         connectWebSocket();
-        
+
         return () => {
             if (wsRef.current) {
                 wsRef.current.close();
@@ -143,8 +143,21 @@ function Dashboard() {
         setLoading(true);
         setError(null);
         try {
+            console.log('📊 Fetching dashboard data...');
+            console.log('📊 API base URL:', window.location.origin);
             // Fetch issues from API
-            const issuesResponse = await api.getIssues({ limit: 100 });
+            const params = { limit: 100 };
+
+            // Check if current user is an engineer/official with assigned ward
+            // Need to decode token or get user info from api service
+            const user = JSON.parse(localStorage.getItem('user') || '{}');
+            if (user && user.role === 'official' && user.assigned_ward_id) {
+                params.ward_id = user.assigned_ward_id;
+                console.log('👷 Engineer Dashboard: Filtering for Ward', params.ward_id);
+            }
+
+            const issuesResponse = await api.getIssues(params);
+            console.log('📊 Issues response:', issuesResponse);
             const issues = issuesResponse.items || issuesResponse || [];
 
             // Calculate metrics from real data
@@ -221,8 +234,10 @@ function Dashboard() {
             });
 
         } catch (err) {
-            console.error('Failed to fetch dashboard data:', err);
-            setError('Failed to load dashboard data. Using cached data.');
+            console.error('📊 Failed to fetch dashboard data:', err);
+            console.error('📊 Error name:', err.name);
+            console.error('📊 Error message:', err.message);
+            setError(`Failed to load dashboard data: ${err.message}. Using cached data.`);
             // Set default data if API fails
             setMetrics({ totalIssues: 0, pendingIssues: 0, resolvedToday: 0, criticalIssues: 0 });
         } finally {
@@ -247,9 +262,9 @@ function Dashboard() {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         {/* WebSocket Status Indicator */}
-                        <div style={{ 
-                            display: 'flex', 
-                            alignItems: 'center', 
+                        <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
                             gap: '0.5rem',
                             padding: '0.5rem 1rem',
                             borderRadius: '9999px',
@@ -263,13 +278,14 @@ function Dashboard() {
                         </div>
                         <button
                             onClick={fetchDashboardData}
-                        className="btn btn-secondary"
-                        disabled={loading}
-                        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                    >
-                        <RefreshCw size={16} className={loading ? 'spinning' : ''} />
-                        Refresh
-                    </button>
+                            className="btn btn-secondary"
+                            disabled={loading}
+                            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                        >
+                            <RefreshCw size={16} className={loading ? 'spinning' : ''} />
+                            Refresh
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -481,17 +497,17 @@ function Dashboard() {
                 <div className="card" style={{ marginTop: '1.5rem' }}>
                     <div className="card-header">
                         <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <span style={{ 
-                                width: 8, 
-                                height: 8, 
-                                borderRadius: '50%', 
+                            <span style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: '50%',
                                 background: '#22c55e',
                                 animation: 'pulse 2s infinite'
                             }} />
                             Live Updates
                         </h3>
-                        <button 
-                            className="btn btn-secondary" 
+                        <button
+                            className="btn btn-secondary"
                             onClick={() => setLiveUpdates([])}
                             style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
                         >
@@ -500,7 +516,7 @@ function Dashboard() {
                     </div>
                     <div style={{ maxHeight: 200, overflowY: 'auto' }}>
                         {liveUpdates.map((update, index) => (
-                            <div 
+                            <div
                                 key={index}
                                 style={{
                                     padding: '0.75rem 1rem',
@@ -515,16 +531,16 @@ function Dashboard() {
                                     width: 8,
                                     height: 8,
                                     borderRadius: '50%',
-                                    background: update.type === 'alert' ? '#ef4444' 
-                                        : update.type === 'new' ? '#3b82f6' 
-                                        : '#22c55e',
+                                    background: update.type === 'alert' ? '#ef4444'
+                                        : update.type === 'new' ? '#3b82f6'
+                                            : '#22c55e',
                                     flexShrink: 0
                                 }} />
                                 <div style={{ flex: 1 }}>
                                     <div style={{ fontSize: '0.875rem' }}>{update.message}</div>
                                 </div>
-                                <div style={{ 
-                                    fontSize: '0.75rem', 
+                                <div style={{
+                                    fontSize: '0.75rem',
                                     color: 'var(--text-secondary)',
                                     flexShrink: 0
                                 }}>

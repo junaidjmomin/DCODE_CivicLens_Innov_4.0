@@ -194,6 +194,7 @@ const IconCheck = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="no
 function WardSelect({ onSelect, onBack }) {
   const [wards, setWards] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [selectedWardId, setSelectedWardId] = useState('');
 
   useEffect(() => {
     api.listWards().then(data => {
@@ -202,240 +203,552 @@ function WardSelect({ onSelect, onBack }) {
     }).catch(() => setLoading(false));
   }, []);
 
+  const handleContinue = () => {
+    const ward = wards.find(w => w.id === selectedWardId);
+    if (ward) onSelect(ward);
+  };
+
   return (
     <div style={{ padding: '30px 20px', height: '100vh', background: '#000', display: 'flex', flexDirection: 'column' }}>
       <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#0A84FF', fontSize: 17, fontWeight: 600, textAlign: 'left', marginBottom: 25, display: 'flex', alignItems: 'center', gap: 4 }}>
         <span style={{ fontSize: 20 }}>‹</span> Back
       </button>
       <h2 style={{ fontSize: 34, fontWeight: 900, margin: '0 0 8px 0', letterSpacing: -1 }}>Select Ward</h2>
-      <p style={{ color: '#8e8e93', fontSize: 15, marginBottom: 35, lineHeight: 1.5, fontWeight: 500 }}>Operational visibility is scoped to your administrative boundary.</p>
+      <p style={{ color: '#8e8e93', fontSize: 15, marginBottom: 35, lineHeight: 1.5, fontWeight: 500 }}>
+        Please select your assigned administrative ward to access the engineer dashboard.
+      </p>
 
-      <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: 60 }}>
-            <div className="spinning" style={{ fontSize: 32, marginBottom: 16 }}>⚙️</div>
-            <div style={{ color: '#8e8e93', fontSize: 14 }}>Fetching Ward Ledger...</div>
+      {loading ? (
+        <div style={{ textAlign: 'center', padding: 60 }}>
+          <div className="spinning" style={{ fontSize: 32, marginBottom: 16 }}>⚙️</div>
+          <div style={{ color: '#8e8e93', fontSize: 14 }}>Loading Wards...</div>
+        </div>
+      ) : (
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="card-glass" style={{ padding: 4 }}>
+            <select
+              value={selectedWardId}
+              onChange={(e) => setSelectedWardId(e.target.value)}
+              style={{
+                width: '100%',
+                padding: 16,
+                borderRadius: 12,
+                background: 'transparent',
+                color: 'white',
+                border: 'none',
+                fontSize: 16,
+                outline: 'none'
+              }}
+            >
+              <option value="" disabled style={{ color: '#8e8e93' }}>Tap to select ward...</option>
+              {wards.map(ward => (
+                <option key={ward.id} value={ward.id} style={{ background: '#1c1c1e', color: 'white' }}>
+                  {ward.name} ({ward.code}) - {ward.zone}
+                </option>
+              ))}
+            </select>
           </div>
-        ) : wards.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: 40, color: '#8e8e93' }}>No administrative wards found.</div>
-        ) : wards.map(ward => (
-          <div
-            key={ward.id}
-            onClick={() => onSelect(ward)}
-            className="card-glass"
+
+          {selectedWardId && (
+            <div style={{ padding: '0 10px', color: '#8e8e93', fontSize: 13 }}>
+              <p>You are logging in as the designated engineer for <strong>{wards.find(w => w.id === selectedWardId)?.name}</strong>.</p>
+            </div>
+          )}
+
+          <button
+            disabled={!selectedWardId}
+            onClick={handleContinue}
             style={{
-              margin: 0,
-              padding: '24px',
-              cursor: 'pointer',
-              border: '1px solid rgba(255,255,255,0.08)',
-              background: 'rgba(28, 28, 30, 0.4)',
+              marginTop: 'auto',
+              marginBottom: 40,
+              padding: '20px',
+              borderRadius: 16,
+              background: !selectedWardId ? '#1c1c1e' : '#0A84FF',
+              color: !selectedWardId ? '#636366' : 'white',
+              fontWeight: 700,
+              fontSize: 17,
+              border: 'none',
+              cursor: !selectedWardId ? 'default' : 'pointer',
+              transition: 'all 0.2s ease',
+              opacity: !selectedWardId ? 0.5 : 1
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 800, fontSize: 19, marginBottom: 4 }}>{ward.name}</div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <span className="badge badge-blue" style={{ fontSize: 9 }}>{ward.code}</span>
-                  <span style={{ fontSize: 12, color: '#8e8e93' }}>{ward.zone || 'Central Zone'}</span>
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 10, color: '#8e8e93', fontWeight: 700, marginBottom: 2 }}>RISK INDEX</div>
-                <div style={{ fontWeight: 900, fontSize: 20, color: ward.current_risk_score > 70 ? '#ff453a' : '#30D158' }}>{ward.current_risk_score.toFixed(1)}</div>
-              </div>
-            </div>
-            <div style={{ marginTop: 16, display: 'flex', gap: 12, fontSize: 12, color: '#8e8e93', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: 12 }}>
-              <div><b>{ward.total_issues || 0}</b> total</div>
-              <div><b>{ward.pending_issues || 0}</b> active</div>
-            </div>
-          </div>
-        ))}
-      </div>
+            Access Dashboard
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
 function CameraView({ onCapture, onBack }) {
-  const [gpsLocked, setGpsLocked] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState('acquiring'); // acquiring, locked, error
   const [location, setLocation] = useState(null);
+  const [address, setAddress] = useState(null);
   const [wardInfo, setWardInfo] = useState(null);
+  const [gpsError, setGpsError] = useState(null);
   const fileInputRef = useRef(null);
+  const watchIdRef = useRef(null);
+
+  // Reverse geocoding to get address from coordinates
+  const fetchAddress = async (lat, lng) => {
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+        { headers: { 'User-Agent': 'CivicLens-App' } }
+      );
+      const data = await response.json();
+      if (data.display_name) {
+        setAddress(data.display_name);
+      }
+    } catch (e) {
+      console.log('Geocoding failed:', e);
+    }
+  };
 
   useEffect(() => {
-    // For localhost testing, allow manual location if GPS is slow
-    const isLocal = window.location.hostname === 'localhost';
-    if (isLocal) {
-      // Set a default Mumbai location for dev
-      const mockLoc = { lat: 19.0176, lng: 72.8561, acc: 10 };
-      setLocation(mockLoc);
-      setGpsLocked(true);
-      api.getWard(mockLoc.lat, mockLoc.lng).then(setWardInfo);
+    // Request high-accuracy GPS
+    if (!navigator.geolocation) {
+      setGpsStatus('error');
+      setGpsError('Geolocation not supported by your browser');
+      return;
     }
 
-    const watchId = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const newLoc = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          acc: pos.coords.accuracy
-        };
-        setGpsLocked(true);
-        setLocation(newLoc);
-        // Only fetch ward info once or if location changes significantly
-        if (!wardInfo) {
-          try {
-            const data = await api.getWard(newLoc.lat, newLoc.lng);
-            if (data && data.ward) setWardInfo(data);
-          } catch (e) {
-            console.error("Ward identification failed", e);
-          }
+    setGpsStatus('acquiring');
+    
+    const successHandler = async (position) => {
+      const { latitude, longitude, accuracy, altitude } = position.coords;
+      const newLocation = {
+        lat: latitude,
+        lng: longitude,
+        accuracy: accuracy,
+        altitude: altitude,
+        timestamp: position.timestamp
+      };
+      
+      setLocation(newLocation);
+      // GPS is locked as soon as we have valid coordinates
+      setGpsStatus('locked');
+      
+      // Fetch address and ward info
+      fetchAddress(latitude, longitude);
+      
+      try {
+        const wardData = await api.getWard(latitude, longitude);
+        if (wardData) {
+          setWardInfo(wardData);
         }
-      },
-      (err) => {
-        if (!isLocal) setGpsLocked(false);
-      },
-      { enableHighAccuracy: true, timeout: 5000 }
+      } catch (e) {
+        console.log('Ward fetch failed:', e);
+      }
+    };
+
+    const errorHandler = (error) => {
+      console.error('GPS Error:', error);
+      setGpsStatus('error');
+      switch (error.code) {
+        case error.PERMISSION_DENIED:
+          setGpsError('Location permission denied. Please enable GPS access.');
+          break;
+        case error.POSITION_UNAVAILABLE:
+          setGpsError('Location unavailable. Please check GPS settings.');
+          break;
+        case error.TIMEOUT:
+          setGpsError('Location request timed out. Retrying...');
+          // Auto-retry on timeout
+          setTimeout(() => {
+            if (watchIdRef.current) {
+              navigator.geolocation.clearWatch(watchIdRef.current);
+            }
+            watchIdRef.current = navigator.geolocation.watchPosition(
+              successHandler, errorHandler, gpsOptions
+            );
+          }, 2000);
+          break;
+        default:
+          setGpsError('Unable to get location.');
+      }
+    };
+
+    const gpsOptions = {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 0
+    };
+
+    // Start watching position
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      successHandler, errorHandler, gpsOptions
     );
-    return () => navigator.geolocation.clearWatch(watchId);
+
+    return () => {
+      if (watchIdRef.current) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
+    };
   }, []);
 
+  const handleCapture = (e) => {
+    const file = e.target.files[0];
+    if (file && location) {
+      onCapture(file, URL.createObjectURL(file), location, wardInfo, address);
+    }
+  };
+
+  const canCapture = gpsStatus === 'locked' && location;
+
   return (
-    <div className="upload-container">
-      <div className="camera-viewport">
-        <input type="file" accept="image/*" capture="environment" ref={fileInputRef} style={{ display: 'none' }} onChange={(e) => {
-          const file = e.target.files[0];
-          if (file) onCapture(file, URL.createObjectURL(file), location, wardInfo);
-        }} />
-        <div style={{ position: 'absolute', inset: 0, background: '#1c1c1e', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ fontSize: 48, marginBottom: 24 }}>📸</div>
-          <div style={{ color: '#8e8e93', fontSize: 16, fontWeight: 500 }}>Ready to capture</div>
-          <div style={{ color: '#444', fontSize: 13, marginTop: 8 }}>Tap the shutter button below</div>
-        </div>
-        <div className="gps-pill">
-          <div className={`gps-dot ${gpsLocked ? 'active' : ''}`} />
-          <span style={{ fontSize: 12, fontWeight: 600 }}>{gpsLocked ? (wardInfo ? `${wardInfo.ward} • GPS LOCKED` : "LOCATING WARD...") : "WAITING FOR GPS..."}</span>
+    <div style={{ height: '100vh', background: '#000', display: 'flex', flexDirection: 'column' }}>
+      {/* Header */}
+      <div style={{ padding: '20px 16px', background: 'linear-gradient(180deg, rgba(0,0,0,0.9) 0%, transparent 100%)' }}>
+        <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#0A84FF', fontSize: 17, fontWeight: 600 }}>
+          ← Cancel
+        </button>
+        <h2 style={{ color: 'white', margin: '10px 0 5px', fontSize: 24, fontWeight: 700 }}>Report Issue</h2>
+        <p style={{ color: '#8e8e93', margin: 0, fontSize: 14 }}>Capture infrastructure defect with GPS tag</p>
+      </div>
+
+      {/* GPS Status Card */}
+      <div style={{ padding: '0 16px', marginBottom: 20 }}>
+        <div className="card-glass" style={{ 
+          borderLeft: `4px solid ${gpsStatus === 'locked' ? '#30D158' : gpsStatus === 'error' ? '#FF453A' : '#FFD60A'}` 
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+            <div style={{ 
+              width: 40, height: 40, borderRadius: 10, 
+              background: gpsStatus === 'locked' ? 'rgba(48,209,88,0.2)' : gpsStatus === 'error' ? 'rgba(255,69,58,0.2)' : 'rgba(255,214,10,0.2)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20
+            }}>
+              {gpsStatus === 'locked' ? '📍' : gpsStatus === 'error' ? '⚠️' : '🛰️'}
+            </div>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: gpsStatus === 'locked' ? '#30D158' : gpsStatus === 'error' ? '#FF453A' : '#FFD60A' }}>
+                {gpsStatus === 'locked' ? 'GPS LOCKED' : gpsStatus === 'error' ? 'GPS ERROR' : 'ACQUIRING GPS...'}
+              </div>
+              <div style={{ fontSize: 12, color: '#8e8e93' }}>
+                {gpsStatus === 'locked' ? `Accuracy: ±${location?.accuracy?.toFixed(0)}m` : gpsStatus === 'error' ? gpsError : 'Please wait...'}
+              </div>
+            </div>
+          </div>
+
+          {location && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+                <div>
+                  <div style={{ fontSize: 10, color: '#8e8e93', fontWeight: 700 }}>LATITUDE</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, fontFamily: 'monospace' }}>{location.lat.toFixed(6)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10, color: '#8e8e93', fontWeight: 700 }}>LONGITUDE</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, fontFamily: 'monospace' }}>{location.lng.toFixed(6)}</div>
+                </div>
+              </div>
+              
+              {address && (
+                <div style={{ paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                  <div style={{ fontSize: 10, color: '#8e8e93', fontWeight: 700, marginBottom: 4 }}>ADDRESS</div>
+                  <div style={{ fontSize: 13, color: '#e5e5e7', lineHeight: 1.4 }}>{address}</div>
+                </div>
+              )}
+
+              {wardInfo && (
+                <div style={{ marginTop: 10, padding: '8px 12px', background: 'rgba(10,132,255,0.1)', borderRadius: 8 }}>
+                  <div style={{ fontSize: 10, color: '#0A84FF', fontWeight: 700 }}>WARD DETECTED</div>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{wardInfo.ward} ({wardInfo.code}) - {wardInfo.zone}</div>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
-      <div className="camera-controls">
-        <button onClick={onBack} style={{ color: 'white', background: 'none', border: 'none', fontSize: 17, fontWeight: 500 }}>Cancel</button>
-        <button className={`shutter-btn ${!gpsLocked ? 'disabled' : ''}`} onClick={() => (gpsLocked || window.location.hostname === 'localhost') && fileInputRef.current.click()}>
-          <div className="shutter-inner" />
-        </button>
+
+      {/* Camera Capture Area */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+        <input 
+          type="file" 
+          accept="image/*" 
+          capture="environment" 
+          ref={fileInputRef} 
+          style={{ display: 'none' }} 
+          onChange={handleCapture}
+        />
+        
+        <div 
+          onClick={() => canCapture && fileInputRef.current.click()}
+          style={{ 
+            width: 160, height: 160, borderRadius: '50%', 
+            background: canCapture ? 'linear-gradient(135deg, #0A84FF, #5E5CE6)' : '#1c1c1e',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            cursor: canCapture ? 'pointer' : 'not-allowed',
+            opacity: canCapture ? 1 : 0.5,
+            boxShadow: canCapture ? '0 10px 40px rgba(10,132,255,0.4)' : 'none',
+            transition: 'all 0.3s ease'
+          }}
+        >
+          <div style={{ fontSize: 48, marginBottom: 5 }}>📷</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'white' }}>
+            {canCapture ? 'TAP TO CAPTURE' : 'WAITING FOR GPS'}
+          </div>
+        </div>
+
+        <p style={{ color: '#8e8e93', fontSize: 13, textAlign: 'center', marginTop: 20, maxWidth: 280 }}>
+          {canCapture 
+            ? 'GPS location will be automatically tagged to your photo'
+            : 'Please wait for GPS lock before capturing'
+          }
+        </p>
       </div>
     </div>
   );
 }
 
-function AnalysisView({ imageFile, imageSrc, location, wardInfo, onConfirm, onRetake }) {
-  const [status, setStatus] = useState('uploading'); // uploading, error, completed
+function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConfirm, onRetake }) {
+  const [status, setStatus] = useState('uploading'); // uploading, analyzing, completed, error
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
 
-  const performUpload = () => {
+  const performUpload = async () => {
     setStatus('uploading');
     setErrorMsg(null);
-    api.submitIssue(imageFile, location, wardInfo?.ward_id)
-      .then(data => {
-        if (data.id || data.tracking_id) {
-          setResult(data);
-          setStatus('completed');
-        } else {
-          throw new Error(data.detail || "Server Error");
-        }
-      })
-      .catch((err) => {
-        console.error("Upload failed", err);
-        setStatus('error');
-        setErrorMsg(err.message || "Failed to connect to AI engine");
-      });
+    
+    try {
+      const data = await api.submitIssue(imageFile, location, wardInfo?.ward_id);
+      
+      if (data.detail) {
+        throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+      }
+      
+      if (data.id || data.tracking_id) {
+        setResult(data);
+        setStatus('completed');
+      } else {
+        throw new Error('Invalid server response');
+      }
+    } catch (err) {
+      console.error('Upload error:', err);
+      setStatus('error');
+      setErrorMsg(err.message || 'Failed to submit issue');
+    }
   };
 
-  useEffect(() => {
-    performUpload();
+  useEffect(() => { 
+    performUpload(); 
   }, []);
 
-  // Extract duplicate and priority override info from AI analysis
-  const duplicateInfo = result?.ai_analysis?.duplicate_detection;
-  const priorityOverride = result?.ai_analysis?.priority_override;
+  // Extract AI analysis data
+  const ai = result?.ai_analysis || {};
+  const issueType = result?.issue_type || ai?.detected_type || 'unknown';
+  const severity = ai?.severity_assessment || result?.priority || 'medium';
+  const riskScore = result?.risk_score || 50;
+  const estimatedCost = ai?.estimated_repair_cost || 'Calculating...';
+  const reasoning = ai?.reasoning || 'AI analysis completed successfully.';
+  const repairDays = ai?.estimated_repair_days || 'TBD';
+  const department = ai?.recommended_department || 'Public Works';
+  const safetyRisk = ai?.safety_risk || false;
+  const confidence = ai?.confidence || 0.85;
+  const authenticity = ai?.authenticity_score || 0.95;
+
+  const getSeverityColor = (sev) => {
+    switch(sev?.toLowerCase()) {
+      case 'critical': return '#FF453A';
+      case 'high': return '#FF9F0A';
+      case 'medium': return '#0A84FF';
+      default: return '#30D158';
+    }
+  };
 
   if (status === 'error') {
     return (
-      <div style={{ padding: 30, height: '100vh', background: 'black', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
-        <div style={{ fontSize: 60, marginBottom: 20 }}>📡</div>
-        <h3 style={{ fontSize: 24, fontWeight: 800, marginBottom: 12, color: '#ff453a' }}>Transmission Error</h3>
-        <p style={{ color: '#8e8e93', fontSize: 15, marginBottom: 30, lineHeight: 1.5 }}>{errorMsg}</p>
-        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: 12 }}>
-          <button onClick={performUpload} style={{ padding: 18, borderRadius: 14, background: '#0A84FF', color: 'white', fontWeight: 600 }}>Retry Upload</button>
-          <button onClick={onRetake} style={{ padding: 18, borderRadius: 14, background: '#1c1c1e', color: 'white', fontWeight: 600 }}>Cancel & Retake</button>
-        </div>
+      <div style={{ padding: 30, height: '100vh', background: '#000', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+        <div style={{ fontSize: 64, marginBottom: 20 }}>❌</div>
+        <h3 style={{ fontSize: 22, fontWeight: 700, marginBottom: 10, color: '#FF453A' }}>Submission Failed</h3>
+        <p style={{ color: '#8e8e93', fontSize: 15, marginBottom: 30, maxWidth: 280 }}>{errorMsg}</p>
+        <button onClick={performUpload} style={{ width: '100%', maxWidth: 300, padding: 16, borderRadius: 12, background: '#0A84FF', color: 'white', fontWeight: 700, marginBottom: 12, border: 'none' }}>
+          Retry Submission
+        </button>
+        <button onClick={onRetake} style={{ color: '#8e8e93', background: 'none', border: 'none', fontWeight: 600, fontSize: 15 }}>
+          ← Retake Photo
+        </button>
       </div>
-    )
+    );
   }
 
   return (
-    <div style={{ padding: 20, height: '100vh', background: 'black', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-      <div style={{ position: 'relative', borderRadius: 20, overflow: 'hidden', height: '40vh', marginBottom: 20, flexShrink: 0 }}>
-        <img src={imageSrc} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        {status !== 'completed' && <div className="scan-overlay" />}
-        {status === 'completed' && result && (
-          <div style={{ position: 'absolute', bottom: 12, left: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <div className="badge badge-blue">{result.issue_type}</div>
-            <div className="badge badge-yellow">Risk: {result.risk_score}</div>
-            {priorityOverride && <div className="badge" style={{ background: '#FF3B30' }}>⚡ Priority Boosted</div>}
+    <div style={{ minHeight: '100vh', background: '#000', color: 'white' }}>
+      {/* Image Preview */}
+      <div style={{ position: 'relative', height: '35vh' }}>
+        <img src={imageSrc} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="Captured issue" />
+        
+        {status !== 'completed' && (
+          <div style={{ 
+            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 
+            background: 'rgba(0,0,0,0.7)', 
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' 
+          }}>
+            <div className="spinning" style={{ fontSize: 40, marginBottom: 15 }}>🔍</div>
+            <div style={{ fontWeight: 700, marginBottom: 5 }}>
+              {status === 'uploading' ? 'Uploading Image...' : 'AI Analyzing...'}
+            </div>
+            <div style={{ fontSize: 13, color: '#8e8e93' }}>Please wait</div>
+          </div>
+        )}
+
+        {status === 'completed' && (
+          <div style={{ position: 'absolute', top: 15, right: 15, display: 'flex', gap: 8 }}>
+            <span className="badge" style={{ background: '#30D158', color: '#000', fontWeight: 800, fontSize: 11 }}>
+              ✓ VERIFIED
+            </span>
           </div>
         )}
       </div>
 
-      <div className="card-glass" style={{ marginBottom: 12 }}>
-        <div style={{ marginBottom: 16, fontSize: 13, color: '#8e8e93' }}>AI VALIDATION PROTOCOL</div>
-        <div className="step-item active completed"><div className="step-icon"><IconCheck /></div><div>Data Upload</div></div>
-        <div className={`step-item active ${status === 'completed' ? 'completed' : ''}`}><div className="step-icon"><IconCheck /></div><div>AI Reasoning</div></div>
-        <div className={`step-item active ${result?.blockchain_tx_create ? 'completed' : ''}`}><div className="step-icon"><IconCheck /></div><div>On-Chain Lock</div></div>
+      <div style={{ padding: 20 }}>
+        {/* Tracking ID */}
+        {result?.tracking_id && (
+          <div style={{ textAlign: 'center', marginBottom: 20 }}>
+            <div style={{ fontSize: 11, color: '#8e8e93', fontWeight: 700, marginBottom: 4 }}>TRACKING ID</div>
+            <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: 1, fontFamily: 'monospace', color: '#0A84FF' }}>
+              {result.tracking_id}
+            </div>
+          </div>
+        )}
+
+        {status === 'completed' && (
+          <>
+            {/* AI Analysis Card */}
+            <div className="card-glass" style={{ marginBottom: 15, borderLeft: '4px solid #BF5AF2' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+                <div style={{ fontSize: 12, color: '#BF5AF2', fontWeight: 800 }}>🤖 AI ANALYSIS</div>
+                <span style={{ fontSize: 11, color: '#8e8e93' }}>Confidence: {(confidence * 100).toFixed(0)}%</span>
+              </div>
+
+              {/* Issue Type & Severity */}
+              <div style={{ display: 'flex', gap: 10, marginBottom: 15, flexWrap: 'wrap' }}>
+                <div style={{ 
+                  padding: '10px 16px', borderRadius: 10, 
+                  background: 'rgba(10,132,255,0.15)', border: '1px solid rgba(10,132,255,0.3)'
+                }}>
+                  <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 2 }}>TYPE</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: '#0A84FF' }}>
+                    {issueType.replace(/_/g, ' ').toUpperCase()}
+                  </div>
+                </div>
+                <div style={{ 
+                  padding: '10px 16px', borderRadius: 10, 
+                  background: `${getSeverityColor(severity)}15`, border: `1px solid ${getSeverityColor(severity)}40`
+                }}>
+                  <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 2 }}>SEVERITY</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: getSeverityColor(severity) }}>
+                    {severity.toUpperCase()}
+                  </div>
+                </div>
+              </div>
+
+              {/* AI Reasoning */}
+              <div style={{ marginBottom: 15 }}>
+                <div style={{ fontSize: 10, color: '#8e8e93', fontWeight: 700, marginBottom: 5 }}>ANALYSIS</div>
+                <p style={{ fontSize: 14, lineHeight: 1.6, margin: 0, color: '#e5e5e7' }}>{reasoning}</p>
+              </div>
+
+              {/* Stats Grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <div style={{ textAlign: 'center', padding: '10px', background: 'rgba(255,255,255,0.05)', borderRadius: 8 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#30D158' }}>₹{estimatedCost}</div>
+                  <div style={{ fontSize: 9, color: '#8e8e93', fontWeight: 600 }}>EST. COST</div>
+                </div>
+                <div style={{ textAlign: 'center', padding: '10px', background: 'rgba(255,255,255,0.05)', borderRadius: 8 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#FFD60A' }}>{repairDays}</div>
+                  <div style={{ fontSize: 9, color: '#8e8e93', fontWeight: 600 }}>EST. DAYS</div>
+                </div>
+                <div style={{ textAlign: 'center', padding: '10px', background: 'rgba(255,255,255,0.05)', borderRadius: 8 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: riskScore > 70 ? '#FF453A' : riskScore > 40 ? '#FF9F0A' : '#30D158' }}>
+                    {riskScore.toFixed(0)}
+                  </div>
+                  <div style={{ fontSize: 9, color: '#8e8e93', fontWeight: 600 }}>RISK SCORE</div>
+                </div>
+              </div>
+
+              {/* Safety Warning */}
+              {safetyRisk && (
+                <div style={{ marginTop: 12, padding: '10px', background: 'rgba(255,69,58,0.15)', borderRadius: 8, border: '1px solid rgba(255,69,58,0.3)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#FF453A' }}>⚠️ SAFETY HAZARD DETECTED</div>
+                  <div style={{ fontSize: 11, color: '#8e8e93' }}>This issue poses immediate risk to public safety</div>
+                </div>
+              )}
+            </div>
+
+            {/* Location Card */}
+            <div className="card-glass" style={{ marginBottom: 15 }}>
+              <div style={{ fontSize: 12, color: '#8e8e93', fontWeight: 800, marginBottom: 10 }}>📍 LOCATION TAGGED</div>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+                <div>
+                  <div style={{ fontSize: 10, color: '#8e8e93' }}>LATITUDE</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, fontFamily: 'monospace' }}>{location?.lat?.toFixed(6)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10, color: '#8e8e93' }}>LONGITUDE</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, fontFamily: 'monospace' }}>{location?.lng?.toFixed(6)}</div>
+                </div>
+              </div>
+
+              {(address || result?.address) && (
+                <div style={{ paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                  <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 3 }}>ADDRESS</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.4 }}>{address || result?.address}</div>
+                </div>
+              )}
+
+              <button 
+                onClick={() => window.open(`https://www.google.com/maps?q=${location?.lat},${location?.lng}`, '_blank')}
+                style={{ marginTop: 12, width: '100%', padding: 12, borderRadius: 8, background: 'rgba(10,132,255,0.2)', border: '1px solid rgba(10,132,255,0.3)', color: '#0A84FF', fontWeight: 600, fontSize: 13 }}
+              >
+                Open in Google Maps →
+              </button>
+            </div>
+
+            {/* Department Assignment */}
+            <div className="card-glass" style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div style={{ fontSize: 10, color: '#8e8e93', fontWeight: 700 }}>ASSIGNED DEPARTMENT</div>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>{department}</div>
+                </div>
+                <div style={{ fontSize: 11, color: '#8e8e93' }}>
+                  Auth: {(authenticity * 100).toFixed(0)}%
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Action Buttons */}
+        <button
+          onClick={onConfirm}
+          disabled={status !== 'completed'}
+          style={{
+            width: '100%',
+            padding: 18,
+            borderRadius: 14,
+            background: status === 'completed' ? 'linear-gradient(135deg, #30D158, #34C759)' : '#1c1c1e',
+            border: 'none',
+            color: 'white',
+            fontWeight: 700,
+            fontSize: 17,
+            opacity: status !== 'completed' ? 0.5 : 1,
+            marginBottom: 12
+          }}
+        >
+          {status === 'completed' ? '✓ Confirm & Submit Report' : 'Processing...'}
+        </button>
+
+        <button
+          onClick={onRetake}
+          style={{ width: '100%', padding: 14, background: 'transparent', border: 'none', color: '#8e8e93', fontWeight: 600, fontSize: 15 }}
+        >
+          ← Retake Photo
+        </button>
       </div>
-
-      {/* Duplicate Detection Alert */}
-      {duplicateInfo && duplicateInfo.is_duplicate && (
-        <div className="card-glass" style={{ marginBottom: 12, borderLeft: '4px solid #FF9500' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <span style={{ fontSize: 20 }}>⚠️</span>
-            <div style={{ fontSize: 14, fontWeight: 600, color: '#FF9500' }}>Duplicate Detected</div>
-          </div>
-          <div style={{ fontSize: 12, color: '#8e8e93', marginBottom: 4 }}>
-            {(duplicateInfo.similarity * 100).toFixed(1)}% similar to existing issue
-          </div>
-          <div style={{ fontSize: 11, color: '#636366' }}>
-            Ref: {duplicateInfo.existing_issue_id}
-          </div>
-          <div style={{ fontSize: 11, color: '#FF9500', marginTop: 8 }}>
-            📝 {duplicateInfo.recommendation}
-          </div>
-        </div>
-      )}
-
-      {/* Priority Override Alert */}
-      {priorityOverride && (
-        <div className="card-glass" style={{ marginBottom: 12, borderLeft: '4px solid #FF3B30' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <span style={{ fontSize: 20 }}>🚨</span>
-            <div style={{ fontSize: 14, fontWeight: 600, color: '#FF3B30' }}>Priority Override Applied</div>
-          </div>
-          <div style={{ fontSize: 12, marginBottom: 8 }}>
-            <span style={{ color: '#8e8e93' }}>Priority:</span>{' '}
-            <span style={{ textDecoration: 'line-through', color: '#636366' }}>{priorityOverride.original_priority}</span>{' '}
-            <span style={{ color: '#30D158' }}>→</span>{' '}
-            <span style={{ fontWeight: 600, color: '#FF3B30' }}>{priorityOverride.final_priority}</span>
-            <span style={{ color: '#8e8e93' }}> (+{priorityOverride.boost_applied})</span>
-          </div>
-          <div style={{ fontSize: 11, color: '#8e8e93', marginBottom: 4 }}>
-            <strong>Reason:</strong> {priorityOverride.boost_reasons?.join(', ') || 'Sensitive location'}
-          </div>
-          <div style={{ fontSize: 11, color: '#30D158', fontStyle: 'italic', background: 'rgba(48, 209, 88, 0.1)', padding: 8, borderRadius: 8, marginTop: 8 }}>
-            💡 {priorityOverride.reasoning}
-          </div>
-        </div>
-      )}
-
-      <button onClick={onConfirm} disabled={status !== 'completed'} style={{ marginTop: 'auto', padding: 18, borderRadius: 14, background: '#0A84FF', color: 'white', fontWeight: 600, opacity: status !== 'completed' ? 0.5 : 1, flexShrink: 0 }}>Done</button>
     </div>
   );
 }
@@ -489,7 +802,7 @@ function Dashboard({ onStartReport }) {
 }
 
 function ResolveView({ task, onBack, onComplete }) {
-  const [step, setStep] = useState('CAPTURE'); // CAPTURE, VERIFYING, RESULT, BILL_UPLOAD, AUDITING, BILL_RESULT
+  const [step, setStep] = useState('DETAILS'); // DETAILS, CAPTURE, VERIFYING, RESULT, BILL_UPLOAD, AUDITING, BILL_RESULT
   const [afterImage, setAfterImage] = useState(null);
   const [verification, setVerification] = useState(null);
   const [auditResult, setAuditResult] = useState(null);
@@ -525,9 +838,164 @@ function ResolveView({ task, onBack, onComplete }) {
     }
   };
 
+  const openInMaps = () => {
+    const url = `https://www.google.com/maps?q=${task.latitude},${task.longitude}`;
+    window.open(url, '_blank');
+  };
+
+  const getPriorityColor = (priority) => {
+    switch (priority) {
+      case 'critical': return '#FF453A';
+      case 'high': return '#FF9F0A';
+      case 'medium': return '#0A84FF';
+      default: return '#30D158';
+    }
+  };
+
+  // Details View - Show complete issue information
+  if (step === 'DETAILS') {
+    return (
+      <div style={{ height: '100vh', background: '#000', color: 'white', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+        <div style={{ padding: '20px 16px' }}>
+          <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#0A84FF', fontSize: 16, textAlign: 'left', marginBottom: 10 }}>← Back to Tasks</button>
+
+          {/* Header with tracking ID and priority */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 22 }}>Issue Details</h2>
+              <p style={{ color: '#8e8e93', fontSize: 14, margin: '5px 0 0' }}>{task.tracking_id}</p>
+            </div>
+            <span className="badge" style={{
+              background: getPriorityColor(task.priority) + '20',
+              color: getPriorityColor(task.priority),
+              padding: '6px 12px',
+              borderRadius: 8,
+              fontWeight: 700,
+              fontSize: 11,
+              textTransform: 'uppercase'
+            }}>
+              {task.priority || 'Medium'}
+            </span>
+          </div>
+
+          {/* Issue Image */}
+          <div style={{ position: 'relative', marginBottom: 15 }}>
+            <img
+              src={task.image_urls?.[0] || '/placeholder.jpg'}
+              style={{ width: '100%', height: 200, objectFit: 'cover', borderRadius: 12 }}
+              alt="Issue"
+            />
+            <div style={{
+              position: 'absolute',
+              bottom: 10,
+              left: 10,
+              background: 'rgba(0,0,0,0.7)',
+              padding: '4px 10px',
+              borderRadius: 6,
+              fontSize: 12,
+              fontWeight: 600
+            }}>
+              {task.issue_type?.replace('_', ' ').toUpperCase() || 'CIVIC ISSUE'}
+            </div>
+          </div>
+
+          {/* Issue Details Card */}
+          <div className="card-glass" style={{ marginBottom: 15 }}>
+            <div style={{ fontSize: 12, color: '#8e8e93', marginBottom: 5, fontWeight: 600 }}>DESCRIPTION</div>
+            <p style={{ fontSize: 15, lineHeight: 1.5, margin: 0 }}>
+              {task.description || task.title || 'No description provided'}
+            </p>
+          </div>
+
+          {/* Location Card */}
+          <div className="card-glass" style={{ marginBottom: 15 }} onClick={openInMaps}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 12, color: '#8e8e93', marginBottom: 5, fontWeight: 600 }}>📍 LOCATION</div>
+                <p style={{ fontSize: 14, margin: '0 0 8px', lineHeight: 1.4 }}>
+                  {task.address || `${task.latitude?.toFixed(6)}, ${task.longitude?.toFixed(6)}`}
+                </p>
+                <div style={{ fontSize: 12, color: '#0A84FF' }}>Tap to open in Google Maps →</div>
+              </div>
+              <div style={{
+                width: 80,
+                height: 80,
+                borderRadius: 8,
+                background: '#1c1c1e',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 30
+              }}>
+                🗺️
+              </div>
+            </div>
+          </div>
+
+          {/* Additional Info Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 15 }}>
+            <div className="card-glass">
+              <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 3 }}>STATUS</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#FF9F0A' }}>
+                {task.status?.replace('_', ' ').toUpperCase() || 'ASSIGNED'}
+              </div>
+            </div>
+            <div className="card-glass">
+              <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 3 }}>RISK SCORE</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: task.risk_score > 70 ? '#FF453A' : task.risk_score > 40 ? '#FF9F0A' : '#30D158' }}>
+                {task.risk_score?.toFixed(0) || 'N/A'}/100
+              </div>
+            </div>
+            <div className="card-glass">
+              <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 3 }}>REPORTED</div>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>
+                {task.created_at ? new Date(task.created_at).toLocaleDateString() : 'N/A'}
+              </div>
+            </div>
+            <div className="card-glass">
+              <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 3 }}>WARD</div>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>
+                {task.ward_id || 'N/A'}
+              </div>
+            </div>
+          </div>
+
+          {/* AI Analysis if available */}
+          {task.ai_analysis && (
+            <div className="card-glass" style={{ marginBottom: 15, borderLeft: '3px solid #BF5AF2' }}>
+              <div style={{ fontSize: 12, color: '#BF5AF2', marginBottom: 5, fontWeight: 600 }}>🤖 AI ANALYSIS</div>
+              <p style={{ fontSize: 13, margin: 0, lineHeight: 1.5, color: '#e5e5e7' }}>
+                {typeof task.ai_analysis === 'string' ? task.ai_analysis : JSON.stringify(task.ai_analysis)}
+              </p>
+            </div>
+          )}
+
+          {/* Start Resolution Button */}
+          <button
+            onClick={() => setStep('CAPTURE')}
+            style={{
+              width: '100%',
+              padding: 16,
+              borderRadius: 12,
+              background: 'linear-gradient(135deg, #0A84FF, #5E5CE6)',
+              border: 'none',
+              color: 'white',
+              fontWeight: 700,
+              fontSize: 16,
+              marginTop: 10
+            }}
+          >
+            📷 Start Resolution - Upload After Image
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Resolution Capture View
   return (
     <div style={{ height: '100vh', background: '#000', color: 'white', padding: 20, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-      <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#0A84FF', fontSize: 16, textAlign: 'left' }}>← Back</button>
+      <button onClick={() => setStep('DETAILS')} style={{ background: 'none', border: 'none', color: '#0A84FF', fontSize: 16, textAlign: 'left' }}>← Back to Details</button>
       <h2 style={{ margin: '15px 0 5px' }}>Resolution Center</h2>
       <p style={{ color: '#8e8e93', fontSize: 14, marginBottom: 20 }}>{task.tracking_id}</p>
 
@@ -675,6 +1143,15 @@ function TaskList({ onSelectTask }) {
       .catch(() => setLoading(false));
   }, []);
 
+  const getPriorityColor = (priority) => {
+    switch (priority) {
+      case 'critical': return '#FF453A';
+      case 'high': return '#FF9F0A';
+      case 'medium': return '#0A84FF';
+      default: return '#30D158';
+    }
+  };
+
   return (
     <div className="main-content">
       <div style={{ padding: '20px 16px' }}>
@@ -687,13 +1164,24 @@ function TaskList({ onSelectTask }) {
         <div style={{ textAlign: 'center', padding: 60, color: '#8e8e93' }}>No active assignments</div>
       ) : (
         tasks.map(task => (
-          <div key={task.id} className="card-glass" onClick={() => onSelectTask(task)} style={{ margin: '8px 16px', display: 'flex', gap: 15, borderLeft: '4px solid #f59e0b' }}>
-            <img src={task.image_urls[0]} style={{ width: 60, height: 60, borderRadius: 10, objectFit: 'cover' }} />
+          <div key={task.id} className="card-glass" onClick={() => onSelectTask(task)} style={{ margin: '8px 16px', display: 'flex', gap: 15, borderLeft: `4px solid ${getPriorityColor(task.priority)}`, cursor: 'pointer' }}>
+            <img src={task.image_urls?.[0] || '/placeholder.jpg'} style={{ width: 70, height: 70, borderRadius: 10, objectFit: 'cover' }} alt="" />
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600 }}>{task.issue_type.toUpperCase()}</div>
-              <div style={{ fontSize: 12, color: '#8e8e93' }}>{task.tracking_id}</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>{task.issue_type?.replace('_', ' ').toUpperCase() || 'ISSUE'}</div>
+                <span className="badge" style={{ background: getPriorityColor(task.priority) + '30', color: getPriorityColor(task.priority), fontSize: 9 }}>
+                  {task.priority?.toUpperCase() || 'ASSIGNED'}
+                </span>
+              </div>
+              <div style={{ fontSize: 12, color: '#8e8e93', marginTop: 2 }}>{task.tracking_id}</div>
+              <div style={{ fontSize: 11, color: '#8e8e93', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                <span>📍</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
+                  {task.address || `${task.latitude?.toFixed(4)}, ${task.longitude?.toFixed(4)}`}
+                </span>
+              </div>
             </div>
-            <div className="badge badge-yellow" style={{ alignSelf: 'center' }}>Assigned</div>
+            <div style={{ alignSelf: 'center', color: '#8e8e93' }}>→</div>
           </div>
         ))
       )}
@@ -849,8 +1337,8 @@ function App() {
     }} />
   );
 
-  if (view === 'CAMERA') return <CameraView onCapture={(f, u, l, w) => { setCapturedData({ f, u, l, w }); setView('ANALYSIS'); }} onBack={() => setView('DASHBOARD')} />;
-  if (view === 'ANALYSIS' && capturedData) return <AnalysisView imageFile={capturedData.f} imageSrc={capturedData.u} location={capturedData.l} wardInfo={capturedData.w} onConfirm={() => { confetti(); setView('DASHBOARD'); setCapturedData(null); }} onRetake={() => setView('CAMERA')} />;
+  if (view === 'CAMERA') return <CameraView onCapture={(f, u, l, w, addr) => { setCapturedData({ f, u, l, w, addr }); setView('ANALYSIS'); }} onBack={() => setView('DASHBOARD')} />;
+  if (view === 'ANALYSIS' && capturedData) return <AnalysisView imageFile={capturedData.f} imageSrc={capturedData.u} location={capturedData.l} wardInfo={capturedData.w} address={capturedData.addr} onConfirm={() => { confetti(); setView('DASHBOARD'); setCapturedData(null); }} onRetake={() => setView('CAMERA')} />;
   if (view === 'RESOLVE' && selectedTask) return <ResolveView task={selectedTask} onBack={() => setView('DASHBOARD')} onComplete={() => { confetti(); setView('DASHBOARD'); setSelectedTask(null); }} />;
 
   return (

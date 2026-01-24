@@ -38,7 +38,7 @@ function IssueMap() {
     // Parse KML to extract ward polygons
     const parseKML = async () => {
         try {
-            const response = await fetch('/mumbai_wards.kml');
+            const response = await fetch('/api/v1/wards/kml');
             const text = await response.text();
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(text, 'text/xml');
@@ -87,7 +87,8 @@ function IssueMap() {
     const loadIssues = async () => {
         setLoading(true);
         try {
-            const data = await api.getIssues();
+            const response = await api.getIssues({ limit: 200 });
+            const data = response.items || response || [];
             const issuesWithRisk = data.map(issue => ({
                 ...issue,
                 status: getRiskStatus(issue.risk_score || 50)

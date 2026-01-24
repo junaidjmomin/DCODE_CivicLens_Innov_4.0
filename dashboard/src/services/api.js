@@ -3,7 +3,8 @@
  * Handles all communication with the backend API
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+// Use proxy in dev mode, direct URL in production
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 class ApiService {
     constructor() {
@@ -22,6 +23,7 @@ class ApiService {
 
     async request(endpoint, options = {}) {
         const url = `${API_BASE_URL}${endpoint}`;
+        console.log('🔵 API Request:', url);
         const headers = {
             'Content-Type': 'application/json',
             ...options.headers,
@@ -32,20 +34,33 @@ class ApiService {
         }
 
         try {
+            console.log('🔵 Fetching...');
             const response = await fetch(url, {
                 ...options,
                 headers,
             });
 
-            const data = await response.json();
+            console.log('🟢 API Response status:', response.status);
+            const text = await response.text();
+            console.log('🟢 Response text length:', text.length);
+
+            let data;
+            try {
+                data = JSON.parse(text);
+            } catch (parseError) {
+                console.error('🔴 JSON Parse error:', parseError, 'Text:', text.substring(0, 200));
+                throw new Error('Invalid JSON response from server');
+            }
 
             if (!response.ok) {
+                console.error('🔴 API Error response:', data);
                 throw new Error(data.detail || 'API request failed');
             }
 
+            console.log('🟢 API Success, items:', data.items?.length || 'N/A');
             return data;
         } catch (error) {
-            console.error('API Error:', error);
+            console.error('🔴 API Error:', error.message, error);
             throw error;
         }
     }
@@ -82,7 +97,11 @@ class ApiService {
 
     // Issues endpoints
     async getIssues(params = {}) {
-        const queryString = new URLSearchParams(params).toString();
+        // Ensure empty/null values are removed
+        const cleanParams = Object.fromEntries(
+            Object.entries(params).filter(([_, v]) => v != null && v !== '')
+        );
+        const queryString = new URLSearchParams(cleanParams).toString();
         return this.request(`/issues/?${queryString}`);
     }
 

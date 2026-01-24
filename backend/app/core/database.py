@@ -4,19 +4,33 @@ CivicLens Database Configuration
 Async SQLAlchemy engine and session management with SQLite for development.
 """
 
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 
 from app.core.config import settings
 
-# Use SQLite for development
-DATABASE_URL = "sqlite+aiosqlite:///./civiclens.db"
+# Use async database URL from settings
+DATABASE_URL = settings.async_database_url
+
+# Determine connection arguments based on database type
+connect_args = {}
+if "postgresql" in DATABASE_URL:
+    # For PostgreSQL with SSL requirements
+    connect_args = {
+        "ssl": "require",
+        "server_settings": {
+            "application_name": "civiclens_backend"
+        }
+    }
+elif "sqlite" in DATABASE_URL:
+    connect_args = {"check_same_thread": False}
 
 # Create async engine
 engine = create_async_engine(
     DATABASE_URL,
     echo=settings.debug,
-    connect_args={"check_same_thread": False}
+    connect_args=connect_args
 )
 
 # Async session factory
