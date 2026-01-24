@@ -2,13 +2,91 @@
 CivicLens Narrative Generation Service
 
 AI-powered report and summary generation.
+Uses Groq (fast LLM) as primary, OpenAI as fallback for text generation.
 """
 
+import os
+import httpx
 from typing import Dict, Any, List, Optional
-from openai import AsyncOpenAI
 import json
 
 from app.core.config import settings
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+
+
+async def generate_with_groq(system_prompt: str, user_prompt: str) -> Optional[str]:
+    """Generate text using Groq's fast LLM (llama-3.1-70b)."""
+    if not GROQ_API_KEY:
+        return None
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {GROQ_API_KEY}",
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "model": "llama-3.1-70b-versatile",  # Fast text model, NOT vision
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt}
+                    ],
+                    "temperature": 0.5,
+                    "max_tokens": 1000
+                },
+                timeout=30.0
+            )
+            
+            if response.status_code == 200:
+                result = response.json()
+                return result["choices"][0]["message"]["content"]
+            else:
+                print(f"Groq API error: {response.status_code} - {response.text}")
+                return None
+                
+    except Exception as e:
+        print(f"Groq generation error: {e}")
+        return None
+
+
+async def generate_with_openai(system_prompt: str, user_prompt: str) -> Optional[str]:
+    """Fallback to OpenAI for text generation."""
+    if not settings.openai_api_key:
+        return None
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {settings.openai_api_key}",
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "model": "gpt-4o-mini",
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt}
+                    ],
+                    "temperature": 0.5,
+                    "max_tokens": 500
+                },
+                timeout=30.0
+            )
+            
+            if response.status_code == 200:
+                result = response.json()
+                return result["choices"][0]["message"]["content"]
+            else:
+                print(f"OpenAI API error: {response.status_code}")
+                return None
+                
+    except Exception as e:
+        print(f"OpenAI generation error: {e}")
+        return None
 
 
 async def generate_ai_summary(
@@ -20,49 +98,27 @@ async def generate_ai_summary(
 ) -> Dict[str, Any]:
     """
     Generate AI-powered analytics summary for dashboard.
-    
-    Args:
-        total_issues: Total number of issues
-        critical_issues: Number of critical issues
-        resolved_issues: Number of resolved issues
-        top_issue_types: Most common issue types
-        ward_data: High-risk ward information
-    
-    Returns:
-        AI-generated summary with insights and recommendations
+    Uses Groq (fast) as primary, OpenAI as fallback.
     """
     
-    if not settings.openai_api_key:
-        return _generate_fallback_summary(
-            total_issues, critical_issues, resolved_issues
-        )
-    
-    try:
-        client = AsyncOpenAI(api_key=settings.openai_api_key)
-        
-        # Build context for AI
-        context = f"""
+    # Build context for AI
+    context = f"""
 Current civic issue metrics:
 - Total active issues: {total_issues}
 - Critical priority issues: {critical_issues}
 - Resolved issues: {resolved_issues}
 - Resolution rate: {round((resolved_issues / max(total_issues, 1)) * 100, 1)}%
 """
-        
-        if top_issue_types:
-            context += "\nTop issue types:\n"
-            for item in top_issue_types[:5]:
-                context += f"- {item.get('type', 'Unknown')}: {item.get('count', 0)} issues\n"
-        
-        if ward_data:
-            context += f"\nHighest risk ward: {ward_data.get('name', 'Unknown')} (Risk Score: {ward_data.get('risk_score', 0)})\n"
-        
-        response = await client.chat.completions.create(
-            model="gpt-4o-mini",  # Use faster model for summaries
-            messages=[
-                {
-                    "role": "system",
-                    "content": """You are a municipal analytics assistant. Generate a concise summary for civic officials.
+    
+    if top_issue_types:
+        context += "\nTop issue types:\n"
+        for item in top_issue_types[:5]:
+            context += f"- {item.get('type', 'Unknown')}: {item.get('count', 0)} issues\n"
+    
+    if ward_data:
+        context += f"\nHighest risk ward: {ward_data.get('name', 'Unknown')} (Risk Score: {ward_data.get('risk_score', 0)})\n"
+    
+    system_prompt = """You are a municipal analytics assistant. Generate a concise summary for civic officials.
 Provide a JSON response with:
 {
     "summary": "2-3 sentence executive summary of current situation",
@@ -71,34 +127,37 @@ Provide a JSON response with:
     "predicted_issues": estimated number of issues expected next week based on trends
 }
 
-Be specific, actionable, and concise. Use professional municipal language."""
-                },
-                {
-                    "role": "user",
-                    "content": f"Generate analytics summary for this data:\n{context}"
-                }
-            ],
-            max_tokens=500,
-            temperature=0.5
-        )
-        
-        result_text = response.choices[0].message.content
-        
-        # Parse JSON response
-        if "```json" in result_text:
-            json_start = result_text.index("```json") + 7
-            json_end = result_text.index("```", json_start)
-            result_text = result_text[json_start:json_end]
-        elif "```" in result_text:
-            json_start = result_text.index("```") + 3
-            json_end = result_text.index("```", json_start)
-            result_text = result_text[json_start:json_end]
-        
-        return json.loads(result_text.strip())
-        
-    except Exception as e:
-        print(f"Narrative generation error: {str(e)}")
-        return _generate_fallback_summary(total_issues, critical_issues, resolved_issues)
+Be specific, actionable, and concise. Use professional municipal language.
+Respond ONLY with valid JSON."""
+
+    user_prompt = f"Generate analytics summary for this data:\n{context}"
+    
+    # Try Groq first (faster)
+    print("📝 Generating summary with Groq...")
+    result_text = await generate_with_groq(system_prompt, user_prompt)
+    
+    if not result_text:
+        print("📝 Falling back to OpenAI...")
+        result_text = await generate_with_openai(system_prompt, user_prompt)
+    
+    if result_text:
+        try:
+            # Parse JSON response
+            if "```json" in result_text:
+                json_start = result_text.index("```json") + 7
+                json_end = result_text.index("```", json_start)
+                result_text = result_text[json_start:json_end]
+            elif "```" in result_text:
+                json_start = result_text.index("```") + 3
+                json_end = result_text.index("```", json_start)
+                result_text = result_text[json_start:json_end]
+            
+            return json.loads(result_text.strip())
+        except Exception as e:
+            print(f"JSON parse error: {e}")
+    
+    # Fallback to static summary
+    return _generate_fallback_summary(total_issues, critical_issues, resolved_issues)
 
 
 def _generate_fallback_summary(
@@ -162,7 +221,6 @@ async def generate_issue_report(
 ) -> str:
     """
     Generate detailed report for a single issue.
-    
     Useful for RTI responses and audit documentation.
     """
     

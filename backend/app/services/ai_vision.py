@@ -1,8 +1,9 @@
 """
 CivicLens AI Vision Service
 
-Multi-provider AI image analysis using Groq (primary) and OpenAI (fallback).
+Multi-provider AI image analysis using Gemini (primary) and OpenAI (fallback).
 Analyzes civic issue images for classification, severity, and authenticity.
+Note: Groq is used for text generation in narrative service, not for vision.
 """
 
 import os
@@ -12,6 +13,7 @@ from typing import Optional, Dict, Any, Tuple
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 # Issue types for classification
 ISSUE_TYPES = [
@@ -112,9 +114,67 @@ async def analyze_with_groq(image_base64: str, description: str = "") -> Optiona
         return None
 
 
+async def analyze_with_gemini(image_base64: str, description: str = "") -> Optional[Dict[str, Any]]:
+    """
+    Analyze image using Google Gemini Vision API.
+    """
+    if not GEMINI_API_KEY:
+        return None
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            # Gemini API endpoint
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+            
+            payload = {
+                "contents": [
+                    {
+                        "parts": [
+                            {
+                                "text": f"{ANALYSIS_PROMPT}\n\nAdditional context: {description}" if description else ANALYSIS_PROMPT
+                            },
+                            {
+                                "inline_data": {
+                                    "mime_type": "image/jpeg",
+                                    "data": image_base64
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+            
+            response = await client.post(
+                url,
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=30.0
+            )
+            
+            if response.status_code == 200:
+                result = response.json()
+                content = result.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                
+                # Parse JSON from response
+                import json
+                # Clean potential markdown formatting
+                if content.startswith("```"):
+                    content = content.split("```")[1]
+                    if content.startswith("json"):
+                        content = content[4:]
+                return json.loads(content.strip())
+            else:
+                print(f"Gemini API error: {response.status_code} - {response.text}")
+                return None
+                
+    except Exception as e:
+        print(f"Gemini analysis error: {e}")
+        return None
+
+
 async def analyze_with_openai(image_base64: str, description: str = "") -> Optional[Dict[str, Any]]:
     """
-    Analyze image using OpenAI's GPT-4 Vision.
+    Analyze image using OpenAI's GPT-4 Vision model.
     """
     if not OPENAI_API_KEY:
         return None
@@ -204,11 +264,12 @@ async def analyze_civic_issue(
     # Convert image to base64
     image_base64 = base64.b64encode(image_data).decode("utf-8")
     
-    # Try Groq first (faster, cheaper)
-    print("🔍 Analyzing with Groq...")
-    result = await analyze_with_groq(image_base64, description)
+    # Try Gemini first (best for vision tasks)
+    print("🔍 Analyzing with Gemini...")
+    result = await analyze_with_gemini(image_base64, description)
     if result:
-        result["ai_provider"] = "groq"
+        print(f"✅ Gemini Result: {result.get('detected_type')} (Confidence: {result.get('confidence')})")
+        result["ai_provider"] = "gemini"
         if location:
             result["analyzed_location"] = {"lat": location[0], "lng": location[1]}
         return result
@@ -217,6 +278,7 @@ async def analyze_civic_issue(
     print("🔍 Falling back to OpenAI...")
     result = await analyze_with_openai(image_base64, description)
     if result:
+        print(f"✅ OpenAI Result: {result.get('detected_type')} (Confidence: {result.get('confidence')})")
         result["ai_provider"] = "openai"
         if location:
             result["analyzed_location"] = {"lat": location[0], "lng": location[1]}
@@ -264,6 +326,7 @@ Respond ONLY with valid JSON."""
 async def compare_before_after(before_image_base64: str, after_image_base64: str) -> Dict[str, Any]:
     """
     Compare before and after images to verify issue resolution.
+    Uses Gemini as primary, OpenAI as fallback.
     """
     default_response = {
         "resolved": False,
@@ -277,7 +340,53 @@ async def compare_before_after(before_image_base64: str, after_image_base64: str
         return default_response
 
     try:
-        # Using OpenAI for complex comparisons if possible, or fallback to Groq
+        # Try Gemini first for multi-image comparison
+        if GEMINI_API_KEY:
+            async with httpx.AsyncClient() as client:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+                
+                payload = {
+                    "contents": [
+                        {
+                            "parts": [
+                                {"text": COMPARISON_PROMPT},
+                                {"text": "Compare these BEFORE and AFTER images of a civic issue."},
+                                {
+                                    "inline_data": {
+                                        "mime_type": "image/jpeg",
+                                        "data": before_image_base64
+                                    }
+                                },
+                                {
+                                    "inline_data": {
+                                        "mime_type": "image/jpeg",
+                                        "data": after_image_base64
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+                
+                response = await client.post(
+                    url,
+                    json=payload,
+                    headers={"Content-Type": "application/json"},
+                    timeout=30.0
+                )
+                
+                if response.status_code == 200:
+                    result = response.json()
+                    content = result.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                    
+                    import json
+                    if content.startswith("```"):
+                        content = content.split("```")[1]
+                        if content.startswith("json"):
+                            content = content[4:]
+                    return json.loads(content.strip())
+
+        # Fallback to OpenAI or Groq
         provider = "openai" if OPENAI_API_KEY else "groq"
         url = "https://api.openai.com/v1/chat/completions" if provider == "openai" else "https://api.groq.com/openai/v1/chat/completions"
         model = "gpt-4o" if provider == "openai" else "llama-3.2-90b-vision-preview"
@@ -348,6 +457,7 @@ Respond ONLY with valid JSON."""
 async def analyze_bill(image_data: bytes) -> Dict[str, Any]:
     """
     Analyze contractor bill/quotation using AI.
+    Uses Gemini as primary, OpenAI/Groq as fallback.
     """
     import base64
     import json
@@ -368,6 +478,47 @@ async def analyze_bill(image_data: bytes) -> Dict[str, Any]:
 
     try:
         image_base64 = base64.b64encode(image_data).decode("utf-8")
+        
+        # Try Gemini first
+        if GEMINI_API_KEY:
+            async with httpx.AsyncClient() as client:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+                
+                payload = {
+                    "contents": [
+                        {
+                            "parts": [
+                                {"text": BILL_ANALYSIS_PROMPT},
+                                {"text": "Extract monetary details from this bill."},
+                                {
+                                    "inline_data": {
+                                        "mime_type": "image/jpeg",
+                                        "data": image_base64
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+                
+                response = await client.post(
+                    url,
+                    json=payload,
+                    headers={"Content-Type": "application/json"},
+                    timeout=30.0
+                )
+                
+                if response.status_code == 200:
+                    result = response.json()
+                    content = result.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                    
+                    if content.startswith("```"):
+                        content = content.split("```")[1]
+                        if content.startswith("json"):
+                            content = content[4:]
+                    return json.loads(content.strip())
+
+        # Fallback to OpenAI or Groq
         provider = "openai" if OPENAI_API_KEY else "groq"
         url = "https://api.openai.com/v1/chat/completions" if provider == "openai" else "https://api.groq.com/openai/v1/chat/completions"
         model = "gpt-4o" if provider == "openai" else "llama-3.2-90b-vision-preview"

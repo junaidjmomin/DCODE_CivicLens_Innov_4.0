@@ -5,6 +5,7 @@ AI & Blockchain-Powered Civic Issue Monitoring Platform
 """
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
@@ -59,6 +60,13 @@ app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["Analytic
 app.include_router(blockchain.router, prefix="/api/v1/blockchain", tags=["Blockchain"])
 app.include_router(wards.router, prefix="/api/v1/wards", tags=["Wards"])
 app.include_router(funds.router, prefix="/api/v1/funds", tags=["Funds"])
+
+# Mount static files for uploads
+import os
+uploads_dir = os.path.join(os.getcwd(), "uploads")
+if not os.path.exists(uploads_dir):
+    os.makedirs(uploads_dir)
+app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
 
 # WebSocket routes (no prefix for WebSocket)
 app.include_router(websocket_router, tags=["WebSocket"])

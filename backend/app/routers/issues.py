@@ -14,6 +14,8 @@ import uuid
 import random
 import string
 import io
+import os
+from pathlib import Path
 from PIL import Image
 
 from app.core.database import get_db
@@ -171,8 +173,10 @@ async def create_issue(
     
     for image in images:
         if image.content_type and image.content_type.startswith("image/"):
-            # In production, upload to cloud storage and get URL
-            image_urls.append(f"/uploads/{tracking_id}/{image.filename}")
+            # Ensure local storage directory exists
+            save_dir = Path("uploads") / tracking_id
+            save_dir.mkdir(parents=True, exist_ok=True)
+            save_path = save_dir / image.filename
             
             # Read first image for AI analysis and duplicate detection
             if image_data is None:
@@ -190,6 +194,14 @@ async def create_issue(
                     print(f"Image processing failed: {e}")
                     image_data = content
                 await image.seek(0)
+            
+            # Save to local disk for static serving
+            file_content = await image.read()
+            with open(save_path, "wb") as f:
+                f.write(file_content)
+            await image.seek(0)
+            
+            image_urls.append(f"/uploads/{tracking_id}/{image.filename}")
     
     # ===== DUPLICATE DETECTION =====
     duplicate_info = None
@@ -217,8 +229,34 @@ async def create_issue(
         location=(latitude, longitude)
     )
     
-    # Determine issue type
-    detected_type = issue_type or ai_result.get("detected_type", "other")
+    # Determine issue type with fuzzy mapping for robustness
+    # Handle possible string equivalents of None from various frontends
+    if issue_type in ["None", "null", "undefined", ""]:
+        issue_type = None
+        
+    ai_detected = ai_result.get("detected_type", "other").lower()
+    detected_type = issue_type if issue_type else ai_detected
+    
+    # Aggressive Fuzzy mapping on detected type AND description
+    search_text = (detected_type + " " + (ai_result.get("description", "") or "")).lower()
+    
+    if any(k in search_text for k in ["garbage", "trash", "waste", "debris", "refuse", "dump"]):
+        detected_type = "garbage_overflow"
+    elif any(k in search_text for k in ["pothole", "crater", "hole in road"]):
+        detected_type = "pothole"
+    elif any(k in search_text for k in ["manhole", "drain cover"]):
+        detected_type = "open_manhole"
+    elif any(k in search_text for k in ["light", "lamp", "street illumination"]):
+        detected_type = "broken_streetlight"
+    elif any(k in search_text for k in ["water", "leak", "pipe", "burst"]):
+        detected_type = "water_leakage"
+    elif any(k in search_text for k in ["road", "pavement", "asphalt", "cracks"]):
+        detected_type = "road_damage"
+    elif any(k in search_text for k in ["drain", "sewage", "clog"]):
+        detected_type = "drainage_block"
+    
+    print(f"DEBUG: AI Detected: {ai_detected}, Final Type: {detected_type}")
+    
     try:
         issue_type_enum = IssueType(detected_type)
     except ValueError:
