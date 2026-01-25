@@ -77,9 +77,7 @@ function Dashboard() {
                                     : prev.criticalIssues
                             }));
 
-                            if (['critical', 'high'].includes(data.data.priority)) {
-                                setRecentIssues(prev => [data.data, ...prev.slice(0, 4)]);
-                            }
+                            setRecentIssues(prev => [data.data, ...prev.slice(0, 4)]);
                             break;
 
                         case 'STATUS_UPDATE':
@@ -94,7 +92,7 @@ function Dashboard() {
                                 setMetrics(prev => ({
                                     ...prev,
                                     pendingIssues: Math.max(0, prev.pendingIssues - 1),
-                                    resolvedToday: prev.resolvedToday + 1
+                                    totalResolved: prev.totalResolved + 1
                                 }));
                             }
                             break;
@@ -143,103 +141,64 @@ function Dashboard() {
         setLoading(true);
         setError(null);
         try {
-            console.log('📊 Fetching dashboard data...');
-            console.log('📊 API base URL:', window.location.origin);
-            // Fetch issues from API
-            const params = { limit: 100 };
+            console.log('📊 Fetching real-time dashboard analytics...');
 
-            // Check if current user is an engineer/official with assigned ward
-            // Need to decode token or get user info from api service
-            const user = JSON.parse(localStorage.getItem('user') || '{}');
-            if (user && user.role === 'official' && user.assigned_ward_id) {
-                params.ward_id = user.assigned_ward_id;
-                console.log('👷 Engineer Dashboard: Filtering for Ward', params.ward_id);
-            }
-
-            const issuesResponse = await api.getIssues(params);
-            console.log('📊 Issues response:', issuesResponse);
-            const issues = issuesResponse.items || issuesResponse || [];
-
-            // Calculate metrics from real data
-            const now = new Date();
-            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-            const totalIssues = issues.length;
-            const pendingIssues = issues.filter(i =>
-                !['verified_resolved', 'rejected'].includes(i.status)
-            ).length;
-            const resolvedToday = issues.filter(i =>
-                i.resolved_at && new Date(i.resolved_at) >= todayStart
-            ).length;
-            const criticalIssues = issues.filter(i => i.priority === 'critical').length;
-
-            setMetrics({ totalIssues, pendingIssues, resolvedToday, criticalIssues });
-
-            // Get recent high-priority issues
-            const highPriority = issues
-                .filter(i => ['critical', 'high'].includes(i.priority))
-                .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-                .slice(0, 5);
-            setRecentIssues(highPriority);
-
-            // Calculate issue type distribution
-            const typeCounts = {};
-            issues.forEach(issue => {
-                const type = issue.issue_type || 'other';
-                typeCounts[type] = (typeCounts[type] || 0) + 1;
+            // 1. Fetch Overview Metrics
+            const metricsData = await api.getDashboardStats();
+            console.log('📊 Metrics:', metricsData);
+            setMetrics({
+                totalIssues: metricsData.total_issues || 0,
+                pendingIssues: metricsData.pending_issues || 0,
+                totalResolved: metricsData.resolved_issues || 0,
+                criticalIssues: metricsData.critical_issues || 0
             });
 
-            const typeData = Object.entries(typeCounts).map(([name, value]) => ({
-                name: name.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()),
-                value,
-                color: ISSUE_TYPE_COLORS[name] || '#64748b'
+            // 2. Fetch Recent Issues for the table
+            const issuesResponse = await api.getIssues({ limit: 10 });
+            const recentIssuesList = issuesResponse.items || issuesResponse || [];
+            // Show the top 5 most recent issues
+            setRecentIssues(recentIssuesList.slice(0, 5));
+
+            // 3. Fetch Issue Breakdown (Pie Chart)
+            const breakdownData = await api.getIssueTypeBreakdown();
+            const typeData = breakdownData.map(item => ({
+                name: item.issue_type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()),
+                value: item.count,
+                color: ISSUE_TYPE_COLORS[item.issue_type] || '#64748b'
             }));
             setIssueTypes(typeData);
 
-            // Generate trend data (group by week)
-            const weeklyData = {};
-            issues.forEach(issue => {
-                const date = new Date(issue.created_at);
-                const weekStart = new Date(date);
-                weekStart.setDate(date.getDate() - date.getDay());
-                const key = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            // 4. Fetch Trends (Line Chart)
+            const trends = await api.getAnalyticsTrends();
+            const trendMapped = trends.map(t => ({
+                date: new Date(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+                issues: t.count,
+                resolved: t.resolved
+            }));
+            setTrendData(trendMapped);
 
-                if (!weeklyData[key]) {
-                    weeklyData[key] = { date: key, issues: 0, resolved: 0 };
-                }
-                weeklyData[key].issues++;
-                if (issue.status === 'verified_resolved') {
-                    weeklyData[key].resolved++;
-                }
-            });
-            setTrendData(Object.values(weeklyData).slice(-7));
-
-            // Generate AI insight based on data
-            const wardCounts = {};
-            issues.forEach(issue => {
-                const ward = issue.ward_id || 'unknown';
-                wardCounts[ward] = (wardCounts[ward] || 0) + 1;
-            });
-
-            const topWard = Object.entries(wardCounts).sort((a, b) => b[1] - a[1])[0];
-            const drainageIssues = issues.filter(i => i.issue_type === 'drainage_block').length;
-
+            // 5. Fetch AI Summary
+            const aiSummary = await api.getAiSummary();
             setAiInsight({
-                summary: `${criticalIssues} critical issues require immediate attention. ${drainageIssues} drainage issues detected - monsoon preparedness recommended. Most active ward has ${topWard ? topWard[1] : 0} reports.`,
-                recommendations: [
-                    criticalIssues > 0 ? `Deploy emergency teams for ${criticalIssues} critical issues` : 'No critical issues currently',
-                    drainageIssues > 0 ? `Clear ${drainageIssues} drainage blockages before monsoon` : 'Drainage systems clear',
-                    `Review ${pendingIssues} pending issues for SLA compliance`
-                ]
+                summary: aiSummary.summary || "AI insight generated from current data.",
+                recommendations: aiSummary.recommendations || []
             });
 
         } catch (err) {
             console.error('📊 Failed to fetch dashboard data:', err);
-            console.error('📊 Error name:', err.name);
-            console.error('📊 Error message:', err.message);
-            setError(`Failed to load dashboard data: ${err.message}. Using cached data.`);
-            // Set default data if API fails
-            setMetrics({ totalIssues: 0, pendingIssues: 0, resolvedToday: 0, criticalIssues: 0 });
+            setError(`Failed to load real data: ${err.message}. Using fallback.`);
+
+            // Revert to manual calculation or defaults if endpoints fail
+            try {
+                const issuesResponse = await api.getIssues({ limit: 100 });
+                const issues = issuesResponse.items || issuesResponse || [];
+                const totalIssues = issues.length;
+                const pendingIssues = issues.filter(i => !['verified_resolved', 'rejected'].includes(i.status)).length;
+                const criticalIssues = issues.filter(i => i.priority === 'critical').length;
+                setMetrics({ totalIssues, pendingIssues, resolvedToday: 0, criticalIssues });
+            } catch (fallbackErr) {
+                setMetrics({ totalIssues: 0, pendingIssues: 0, resolvedToday: 0, criticalIssues: 0 });
+            }
         } finally {
             setLoading(false);
         }
@@ -332,10 +291,10 @@ function Dashboard() {
                     <div className="metric-icon">
                         <CheckCircle size={24} />
                     </div>
-                    <div className="metric-value">{metrics.resolvedToday}</div>
-                    <div className="metric-label">Resolved Today</div>
+                    <div className="metric-value">{metrics.totalResolved}</div>
+                    <div className="metric-label">Total Resolved</div>
                     <div className="metric-change positive">
-                        <TrendingUp size={14} /> Keep it up!
+                        <TrendingUp size={14} /> Issues completed
                     </div>
                 </div>
 
@@ -428,7 +387,7 @@ function Dashboard() {
             {/* Recent Issues Table */}
             <div className="card" style={{ marginTop: '1.5rem' }}>
                 <div className="card-header">
-                    <h3 className="card-title">Recent High-Priority Issues</h3>
+                    <h3 className="card-title">Recent Reported Issues</h3>
                     <button className="btn btn-primary">View All</button>
                 </div>
                 <table className="data-table">

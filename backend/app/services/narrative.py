@@ -29,7 +29,7 @@ async def generate_with_groq(system_prompt: str, user_prompt: str) -> Optional[s
                     "Content-Type": "application/json"
                 },
                 json={
-                    "model": "llama-3.1-70b-versatile",  # Fast text model, NOT vision
+                    "model": "llama-3.3-70b-versatile",  # Updated model as per Groq deprecation notice
                     "messages": [
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_prompt}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, Polygon } from 'react-leaflet';
 import { Filter, Layers, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
@@ -29,16 +29,19 @@ function getRiskStatus(score) {
 }
 
 function IssueMap() {
-    const [selectedType, setSelectedType] = useState('all');
     const [issues, setIssues] = useState([]);
     const [filteredIssues, setFilteredIssues] = useState([]);
     const [wardBoundaries, setWardBoundaries] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [selectedType, setSelectedType] = useState('all');
+    const [wsConnected, setWsConnected] = useState(false);
+    const wsRef = useRef(null);
 
     // Parse KML to extract ward polygons
     const parseKML = async () => {
         try {
-            const response = await fetch('/api/v1/wards/kml');
+            const apiBase = import.meta.env.VITE_API_URL || '/api/v1';
+            const response = await fetch(`${apiBase}/wards/kml`);
             const text = await response.text();
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(text, 'text/xml');
@@ -105,6 +108,54 @@ function IssueMap() {
         }
     };
 
+    // WebSocket for real-time map updates
+    useEffect(() => {
+        const connectWebSocket = () => {
+            try {
+                const wsUrl = window.location.hostname === 'localhost'
+                    ? 'ws://localhost:8000/ws/dashboard'
+                    : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/dashboard`;
+
+                wsRef.current = new WebSocket(wsUrl);
+
+                wsRef.current.onopen = () => {
+                    console.log('🔌 Map WebSocket connected');
+                    setWsConnected(true);
+                };
+
+                wsRef.current.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+
+                    if (data.type === 'NEW_ISSUE') {
+                        const newIssue = {
+                            ...data.data,
+                            status: getRiskStatus(data.data.risk_score || 50)
+                        };
+                        setIssues(prev => [newIssue, ...prev]);
+                    } else if (data.type === 'STATUS_UPDATE') {
+                        setIssues(prev => prev.map(issue =>
+                            issue.tracking_id === data.data.issue.tracking_id
+                                ? { ...issue, status: data.data.new_status }
+                                : issue
+                        ));
+                    }
+                };
+
+                wsRef.current.onclose = () => {
+                    setWsConnected(false);
+                    setTimeout(connectWebSocket, 3000);
+                };
+            } catch (err) {
+                console.error('Map WebSocket failed:', err);
+            }
+        };
+
+        connectWebSocket();
+        return () => {
+            if (wsRef.current) wsRef.current.close();
+        };
+    }, []);
+
     useEffect(() => {
         parseKML();
         loadIssues();
@@ -142,7 +193,7 @@ function IssueMap() {
                             className={`btn ${selectedType === type ? 'btn-primary' : 'btn-secondary'}`}
                             style={{ padding: '0.5rem 1rem', fontSize: '0.875rem' }}
                         >
-                            {type === 'all' ? `All Issues (${issues.length})` : `${typeIcons[type] || '📍'} ${type.replace('_', ' ').charAt(0).toUpperCase() + type.slice(1)}`}
+                            {type === 'all' ? `All Issues (${issues.length})` : `${typeIcons[type] || '📍'} ${type.replace(/_/g, ' ').charAt(0).toUpperCase() + type.replace(/_/g, ' ').slice(1)}`}
                         </button>
                     ))}
 

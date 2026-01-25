@@ -22,10 +22,29 @@ class ApiService {
     }
 
     async request(endpoint, options = {}) {
-        const url = `${API_BASE_URL}${endpoint}`;
-        console.log('🔵 API Request:', url);
+        // Handle endpoint starting with slash or not
+        const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+
+        // Construct final URL
+        let url;
+        if (API_BASE_URL.startsWith('http')) {
+            url = `${API_BASE_URL}${cleanEndpoint}`;
+        } else {
+            // Relative path, use window.location origin if available
+            const origin = typeof window !== 'undefined' ? window.location.origin : '';
+            // If API_BASE_URL is '/api/v1', and endpoint is '/analytics/dashboard'
+            // resulting path should be '/api/v1/analytics/dashboard'
+            url = `${API_BASE_URL}${cleanEndpoint}`.replace(/\/+/g, '/');
+            if (origin && !url.startsWith('http')) {
+                url = `${origin}${url}`;
+            }
+        }
+
+        console.log('🔵 API Requesting:', url);
+
         const headers = {
             'Content-Type': 'application/json',
+            'Accept': 'application/json',
             ...options.headers,
         };
 
@@ -34,33 +53,33 @@ class ApiService {
         }
 
         try {
-            console.log('🔵 Fetching...');
             const response = await fetch(url, {
                 ...options,
                 headers,
+                // Add mode: 'cors' explicitly if absolute URL
+                mode: url.startsWith('http') ? 'cors' : 'same-origin'
             });
 
-            console.log('🟢 API Response status:', response.status);
             const text = await response.text();
-            console.log('🟢 Response text length:', text.length);
-
-            let data;
-            try {
-                data = JSON.parse(text);
-            } catch (parseError) {
-                console.error('🔴 JSON Parse error:', parseError, 'Text:', text.substring(0, 200));
-                throw new Error('Invalid JSON response from server');
-            }
 
             if (!response.ok) {
-                console.error('🔴 API Error response:', data);
-                throw new Error(data.detail || 'API request failed');
+                let errorData;
+                try {
+                    errorData = JSON.parse(text);
+                } catch (e) {
+                    errorData = { detail: text || `Error ${response.status}` };
+                }
+                throw new Error(errorData.detail || errorData.message || 'API request failed');
             }
 
-            console.log('🟢 API Success, items:', data.items?.length || 'N/A');
-            return data;
+            try {
+                return JSON.parse(text);
+            } catch (parseError) {
+                console.error('🔴 JSON Parse error:', parseError, 'Text:', text.substring(0, 500));
+                throw new Error('Invalid JSON response from server');
+            }
         } catch (error) {
-            console.error('🔴 API Error:', error.message, error);
+            console.error('🔴 API Error:', error.message);
             throw error;
         }
     }
@@ -97,9 +116,15 @@ class ApiService {
 
     // Issues endpoints
     async getIssues(params = {}) {
-        // Ensure empty/null values are removed
+        // Map 'limit' to 'per_page' for backend compatibility
+        const mappedParams = { ...params };
+        if (mappedParams.limit) {
+            mappedParams.per_page = mappedParams.limit;
+            delete mappedParams.limit;
+        }
+
         const cleanParams = Object.fromEntries(
-            Object.entries(params).filter(([_, v]) => v != null && v !== '')
+            Object.entries(mappedParams).filter(([_, v]) => v != null && v !== '')
         );
         const queryString = new URLSearchParams(cleanParams).toString();
         return this.request(`/issues/?${queryString}`);

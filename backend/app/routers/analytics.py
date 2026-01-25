@@ -384,7 +384,7 @@ async def get_issue_type_breakdown(
     
     return [
         IssueTypeBreakdown(
-            issue_type=row.issue_type.value,
+            issue_type=row.issue_type.value if hasattr(row.issue_type, 'value') else str(row.issue_type),
             count=row.count,
             percentage=round((row.count / total * 100) if total > 0 else 0, 2),
             avg_risk_score=round(row.avg_risk or 0, 2)
@@ -571,8 +571,8 @@ async def get_heatmap_data(
                 },
                 "properties": {
                     "risk_score": issue.risk_score,
-                    "issue_type": issue.issue_type.value,
-                    "priority": issue.priority.value
+                    "issue_type": issue.issue_type.value if hasattr(issue.issue_type, 'value') else str(issue.issue_type),
+                    "priority": issue.priority.value if hasattr(issue.priority, 'value') else str(issue.priority)
                 }
             }
             for issue in issues
@@ -648,9 +648,9 @@ async def get_resolved_issues(
             "id": str(issue.id),
             "tracking_id": issue.tracking_id,
             "title": issue.title,
-            "issue_type": issue.issue_type,
-            "status": issue.status.value,
-            "priority": issue.priority.value,
+            "issue_type": issue.issue_type.value if hasattr(issue.issue_type, 'value') else str(issue.issue_type),
+            "status": issue.status.value if hasattr(issue.status, 'value') else str(issue.status),
+            "priority": issue.priority.value if hasattr(issue.priority, 'value') else str(issue.priority),
             "location": {
                 "latitude": issue.latitude,
                 "longitude": issue.longitude,
@@ -722,7 +722,7 @@ async def get_resolution_analytics(db: AsyncSession = Depends(get_db)):
         resolved = row.resolved or 0
         rate = (resolved / total * 100) if total > 0 else 0
         type_resolution_rates.append({
-            "issue_type": row.issue_type,
+            "issue_type": row.issue_type.value if hasattr(row.issue_type, 'value') else str(row.issue_type),
             "total_issues": total,
             "resolved_issues": resolved,
             "resolution_rate": round(rate, 2)
