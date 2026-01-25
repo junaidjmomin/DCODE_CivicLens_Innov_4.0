@@ -491,6 +491,28 @@ function CameraView({ onCapture, onBack }) {
           </div>
         </div>
 
+        {/* Add Photo Button for Accessibility */}
+        <button
+          onClick={() => canCapture && fileInputRef.current.click()}
+          style={{
+            marginTop: 32,
+            padding: '16px 32px',
+            borderRadius: 12,
+            background: canCapture ? '#d32f2f' : '#888',
+            color: '#fff',
+            fontWeight: 800,
+            fontSize: 18,
+            border: 'none',
+            cursor: canCapture ? 'pointer' : 'not-allowed',
+            opacity: canCapture ? 1 : 0.5,
+            boxShadow: canCapture ? '0 2px 8px rgba(211,47,47,0.2)' : 'none',
+            transition: 'all 0.2s',
+            letterSpacing: 1
+          }}
+        >
+          Add Photo
+        </button>
+
         <p style={{ color: '#8e8e93', fontSize: 13, textAlign: 'center', marginTop: 20, maxWidth: 280 }}>
           {canCapture 
             ? 'GPS location will be automatically tagged to your photo'
@@ -765,7 +787,7 @@ function Dashboard({ onStartReport }) {
   }, []);
 
   return (
-    <div className="main-content">
+    <div className="main-content" style={{ position: 'relative', minHeight: '100vh', paddingBottom: 100 }}>
       <div style={{ padding: '20px 16px' }}>
         <div style={{ fontSize: 28, fontWeight: 700 }}>Hello, {api.user?.name || 'Surveyor'} 👋</div>
         <div style={{ color: '#8e8e93', fontSize: 14 }}>Field Operations • Live Node</div>
@@ -796,7 +818,34 @@ function Dashboard({ onStartReport }) {
           </div>
         ))
       )}
-      <div className="fab" onClick={onStartReport}><svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg></div>
+      {/* Floating Action Button for Add/Report, always visible bottom right */}
+      <button
+        className="fab"
+        onClick={onStartReport}
+        style={{
+          position: 'fixed',
+          bottom: 90,
+          right: 24,
+          width: 64,
+          height: 64,
+          borderRadius: '50%',
+          background: '#d32f2f',
+          color: '#fff',
+          border: 'none',
+          boxShadow: '0 4px 16px rgba(211,47,47,0.2)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 36,
+          zIndex: 1000,
+          cursor: 'pointer',
+          transition: 'background 0.2s',
+        }}
+        aria-label="Add Report"
+        title="Add Report"
+      >
+        +
+      </button>
     </div>
   );
 }

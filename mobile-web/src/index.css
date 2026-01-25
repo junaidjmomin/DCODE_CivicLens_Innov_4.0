@@ -1,5 +1,4 @@
 /* refined-theme */
-:root {
   --bg-app: #000000;
   --bg-panel: #1c1c1e;
   --bg-card: #2c2c2e;
@@ -27,6 +26,49 @@ body {
   overflow-x: hidden;
 }
 
+/* Black & White Government Theme */
+:root {
+  --bg-app: #fff;
+  --bg-panel: #fff;
+  --bg-card: #fff;
+  --primary: #000;
+  --success: #222;
+  --warning: #888;
+  --danger: #111;
+  --text-primary: #000;
+  --text-secondary: #222;
+  --glass-bg: #fff;
+  --glass-border: #222;
+  --radius-l: 20px;
+  --radius-m: 14px;
+  --shadow-up: none;
+  --safe-area-bottom: env(safe-area-inset-bottom);
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Remove all color/gradient backgrounds and set to white/black */
+.header, .card-glass, .highlight-card, .tab-bar, .app-container, .upload-container, .camera-viewport, .camera-controls, .stat-box, .badge, .fab {
+  background: #fff !important;
+  color: #000 !important;
+  box-shadow: none !important;
+  border-color: #222 !important;
+}
+.tab-btn.active, .badge-blue, .badge-green, .badge-yellow {
+  color: #000 !important;
+  background: #fff !important;
+}
+.step-item.completed .step-icon {
+  background: #000 !important;
+  border-color: #000 !important;
+  color: #fff !important;
+}
 /* Animations */
 @keyframes slideUp {
   from {
