@@ -145,6 +145,51 @@ def create_issue_response(issue: Issue) -> IssueResponse:
 
 # ============ Endpoints ============
 
+@router.post("/analyze")
+async def analyze_issue_image(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Analyze an issue image using AI without saving it.
+    Used for previewing analysis before submission.
+    """
+    try:
+        content = await file.read()
+        
+        # Resize if too large (to avoid payload limits)
+        try:
+            img = Image.open(io.BytesIO(content))
+            if img.width > 2048 or img.height > 2048:
+                img.thumbnail((2048, 2048))
+                buf = io.BytesIO()
+                img.save(buf, format=img.format or 'JPEG', quality=85)
+                content = buf.getvalue()
+        except Exception as e:
+            print(f"Image resize failed: {e}")
+
+        # Analyzes image using computer vision
+        result = await analyze_civic_issue(
+            image_data=content,
+            location=(0.0, 0.0) # Location optional for pure image analysis
+        )
+        
+        # Normalize result keys for frontend
+        return {
+            "category": result.get("detected_type", "other"),
+            "priority": result.get("severity_assessment", "medium"),
+            "description": result.get("reasoning", ""),
+            "confidence": result.get("confidence", 0.0),
+            "raw_analysis": result
+        }
+    except Exception as e:
+        print(f"Analysis failed: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Image analysis failed: {str(e)}"
+        )
+
+
 @router.post("/", response_model=IssueResponse, status_code=status.HTTP_201_CREATED)
 async def create_issue(
     title: str = Form(...),
