@@ -1,0 +1,76 @@
+╔══════════════════════════════════════════════════════════════╗
+║           🚀 CivicLens - QUICK ACCESS GUIDE                  ║
+╚══════════════════════════════════════════════════════════════╝
+
+✅ ALL SERVERS RUNNING:
+   Backend:  http://localhost:8000
+   Dashboard (Laptop): http://localhost:3000
+   Mobile Web (Phone): https://10.73.185.174:5173
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📱 PHONE ACCESS (Mobile Surveyor App):
+
+   URL: https://10.73.185.174:5173
+   
+   ⚠️ IMPORTANT:
+   - Accept SSL certificate warning
+   - Allow location permissions
+   - Tap (+) button to report issues
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+💻 LAPTOP ACCESS (Admin Dashboard):
+
+   URL: http://localhost:3000
+   
+   Features:
+   - Analytics & Charts
+   - Issue Management
+   - Ward Overview
+   - Real-time Statistics
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔧 STARTUP SCRIPTS:
+
+   To start everything, run in 3 separate terminals:
+   
+   1. .\start-backend.bat      (Backend API)
+   2. .\start-dashboard.bat    (Laptop Dashboard)
+   3. .\start-frontend.bat     (Mobile Web App)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🧪 TESTING WORKFLOW:
+
+   MOBILE (Phone):
+   1. Open https://10.73.185.174:5173
+   2. Allow GPS location
+   3. Wait for "GPS LOCKED"
+   4. Take photo of issue
+   5. Submit → See confetti! 🎉
+
+   LAPTOP (Dashboard):
+   1. Open http://localhost:3000
+   2. View analytics and charts
+   3. Monitor reported issues
+   4. Track ward statistics
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+⚠️  TROUBLESHOOTING:
+
+   Mobile can't connect?
+   → Check same WiFi network
+   → Check IP: ipconfig
+   → Disable Windows Firewall temporarily
+   
+   Dashboard not loading?
+   → Check port 3000 is free
+   → Restart: .\start-dashboard.bat
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📖 Full deployment guide: See DEPLOYMENT.md
+🔧 Auth fix details: See AUTH_FIX_SUMMARY.md

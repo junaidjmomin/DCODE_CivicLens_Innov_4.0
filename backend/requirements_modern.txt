@@ -1,0 +1,50 @@
+
+# FastAPI Backend Dependencies - Modernized
+fastapi
+uvicorn[standard]
+python-multipart
+
+# Database
+sqlalchemy
+psycopg2-binary
+aiosqlite
+alembic
+geoalchemy2
+
+# Authentication
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt
+
+# Validation
+pydantic
+pydantic-settings
+email-validator
+
+# AI & ML
+openai
+httpx
+pillow
+imagehash
+transformers
+torch
+sentence-transformers
+google-generativeai
+
+# Blockchain / Web3
+web3
+
+# IPFS
+ipfshttpclient
+
+# Caching & Queue
+redis
+celery
+
+# Geospatial
+shapely
+pyproj
+
+# Utilities
+python-dotenv
+aiofiles

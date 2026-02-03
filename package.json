@@ -1,0 +1,31 @@
+{
+  "name": "civiclens",
+  "version": "1.0.0",
+  "description": "AI & Blockchain-Powered Civic Issue Monitoring SaaS Platform",
+  "private": true,
+  "workspaces": [
+    "dashboard",
+    "mobile"
+  ],
+  "scripts": {
+    "backend:dev": "cd backend && python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000",
+    "backend:test": "cd backend && pytest tests/ -v",
+    "dashboard:dev": "cd dashboard && npm run dev",
+    "dashboard:build": "cd dashboard && npm run build",
+    "blockchain:compile": "cd blockchain && npx hardhat compile",
+    "blockchain:test": "cd blockchain && npx hardhat test",
+    "blockchain:deploy": "cd blockchain && npx hardhat run scripts/deploy.js",
+    "mobile:start": "cd mobile && npm start",
+    "mobile:android": "cd mobile && npm run android",
+    "mobile:ios": "cd mobile && npm run ios"
+  },
+  "keywords": [
+    "civic",
+    "governance",
+    "blockchain",
+    "ai",
+    "smart-city"
+  ],
+  "author": "CivicLens Team",
+  "license": "MIT"
+}
