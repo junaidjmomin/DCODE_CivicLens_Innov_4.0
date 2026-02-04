@@ -63,6 +63,8 @@ class IssueResponse(BaseModel):
     latitude: float
     longitude: float
     address: Optional[str]
+    ward_id: Optional[str] = None
+    department: Optional[str] = None
     risk_score: float
     ai_analysis: dict
     image_urls: List[str]
@@ -131,6 +133,8 @@ def create_issue_response(issue: Issue) -> IssueResponse:
         latitude=issue.latitude,
         longitude=issue.longitude,
         address=issue.address,
+        ward_id=str(issue.ward_id) if issue.ward_id else None,
+        department=issue.department if hasattr(issue, 'department') and issue.department else _get_department_for_issue_type(issue.issue_type),
         risk_score=issue.risk_score,
         ai_analysis=issue.ai_analysis,
         image_urls=issue.image_urls,
@@ -481,6 +485,9 @@ async def create_issue(
         }
     }
     
+    # Determine department based on issue type
+    department = _get_department_for_issue_type(issue_type_enum.value)
+    
     issue = Issue(
         tracking_id=tracking_id,
         title=title,
@@ -502,7 +509,8 @@ async def create_issue(
         reporter_id=current_user["id"],
         ward_id=ward_id,
         assignee_id=assignee_id,
-        assigned_at=assigned_at
+        assigned_at=assigned_at,
+        department=department
     )
     
     db.add(issue)

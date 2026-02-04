@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -31,6 +32,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
     with SingleTickerProviderStateMixin {
   String _stage = 'analyzing'; // analyzing, results, submitting, submitted
   Map<String, dynamic>? _analysisResult;
+  Map<String, dynamic>? _submissionResult;
   String? _error;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
@@ -90,7 +92,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
         throw Exception('No ward detected. Please ensure GPS is enabled.');
       }
 
-      await issueProvider.submitIssue(
+      final result = await issueProvider.submitIssue(
         imagePath: widget.imagePath,
         lat: widget.position.latitude,
         lng: widget.position.longitude,
@@ -101,7 +103,10 @@ class _AnalysisScreenState extends State<AnalysisScreen>
       );
 
       if (mounted) {
-        setState(() => _stage = 'submitted');
+        setState(() {
+          _stage = 'submitted';
+          _submissionResult = result;
+        });
         // Reload reports to update the count
         await issueProvider.loadMyReports();
         await Future.delayed(const Duration(seconds: 2));
@@ -759,6 +764,10 @@ class _AnalysisScreenState extends State<AnalysisScreen>
   }
 
   Widget _buildSubmittedState() {
+    final blockchainHash = _submissionResult?['blockchain_tx_create'];
+    final trackingId = _submissionResult?['tracking_id'];
+    final department = _submissionResult?['department'];
+    
     return GlassCard(
       borderColor: AppColors.success,
       child: Padding(
@@ -795,19 +804,75 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                 color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 16),
-            const Row(
+            const SizedBox(height: 20),
+            
+            // Tracking ID
+            if (trackingId != null) ..[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.tag,
+                      size: 16,
+                      color: AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      trackingId,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            
+            // Department
+            if (department != null) ..[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.business,
+                    size: 16,
+                    color: AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    department,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            
+            // Blockchain verification
+            Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
+                const Icon(
                   Icons.verified,
                   color: AppColors.primary,
                   size: 18,
                 ),
-                SizedBox(width: 4),
+                const SizedBox(width: 4),
                 Text(
-                  'Blockchain Verified',
-                  style: TextStyle(
+                  blockchainHash != null ? 'Blockchain Verified' : 'Processing...',
+                  style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: AppColors.primary,
@@ -815,6 +880,61 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                 ),
               ],
             ),
+            
+            // Blockchain Hash
+            if (blockchainHash != null) ..[
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: () {
+                  // Copy to clipboard functionality
+                  Clipboard.setData(ClipboardData(text: blockchainHash));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Blockchain hash copied!'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.link,
+                        size: 14,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '${blockchainHash.substring(0, 10)}...${blockchainHash.substring(blockchainHash.length - 8)}',
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11,
+                            color: AppColors.primary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.copy,
+                        size: 12,
+                        color: AppColors.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

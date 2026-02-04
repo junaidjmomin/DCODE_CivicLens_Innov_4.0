@@ -79,6 +79,7 @@ class Issue {
   final String? department;
   final String? beforeImage;
   final String? afterImage;
+  final String? blockchainTxCreate;
 
   Issue({
     required this.id,
@@ -99,6 +100,7 @@ class Issue {
     this.department,
     this.beforeImage,
     this.afterImage,
+    this.blockchainTxCreate,
   });
 
   factory Issue.fromJson(Map<String, dynamic> json) {
@@ -121,11 +123,24 @@ class Issue {
       department: json['department'],
       beforeImage: json['before_image'],
       afterImage: json['after_image'],
+      blockchainTxCreate: json['blockchain_tx_create'],
     );
   }
 
   String get displayType => issueType.replaceAll('_', ' ').toUpperCase();
   String get displayStatus => status.replaceAll('_', ' ').toUpperCase();
+  
+  String getFullImageUrl(String relativeUrl) {
+    if (relativeUrl.startsWith('http')) {
+      return relativeUrl;
+    }
+    // Use the base URL from ApiConfig
+    return 'http://10.149.215.174:8000$relativeUrl';
+  }
+  
+  List<String> get fullImageUrls => imageUrls.map((url) => getFullImageUrl(url)).toList();
+  String? get fullBeforeImage => beforeImage != null ? getFullImageUrl(beforeImage!) : null;
+  String? get fullAfterImage => afterImage != null ? getFullImageUrl(afterImage!) : null;
 }
 
 class Fund {

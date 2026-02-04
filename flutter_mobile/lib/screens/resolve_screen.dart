@@ -255,9 +255,7 @@ class _ResolveScreenState extends State<ResolveScreen> {
                                   borderRadius: BorderRadius.circular(10),
                                   child: widget.issue.imageUrls.isNotEmpty
                                       ? Image.network(
-                                          widget.issue.imageUrls.first.startsWith('http')
-                                              ? widget.issue.imageUrls.first
-                                              : '${ApiConfig.baseUrl}${widget.issue.imageUrls.first}',
+                                          widget.issue.getFullImageUrl(widget.issue.imageUrls.first),
                                           fit: BoxFit.cover,
                                           width: double.infinity,
                                           errorBuilder: (context, error, stackTrace) => const Center(

@@ -420,7 +420,7 @@ class _SurveyorDashboard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 child: issue.imageUrls.isNotEmpty
                     ? Image.network(
-                        issue.imageUrls.first,
+                        issue.getFullImageUrl(issue.imageUrls.first),
                         width: 56,
                         height: 56,
                         fit: BoxFit.cover,
@@ -458,6 +458,27 @@ class _SurveyorDashboard extends StatelessWidget {
                         color: AppColors.textSecondary,
                       ),
                     ),
+                    if (issue.blockchainTxCreate != null) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.verified,
+                            size: 12,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Blockchain verified',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

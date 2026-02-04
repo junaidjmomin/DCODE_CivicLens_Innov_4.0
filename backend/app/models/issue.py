@@ -70,6 +70,7 @@ class Issue(Base):
     address = Column(String(500), nullable=True)
     landmark = Column(String(255), nullable=True)
     ward_id = Column(String(36), ForeignKey("wards.id"), nullable=True)
+    department = Column(String(100), nullable=True)  # Responsible department
     
     # Description
     title = Column(String(255), nullable=False)

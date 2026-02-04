@@ -218,7 +218,7 @@ class _ReportDetailsSheet extends StatelessWidget {
                       child: AspectRatio(
                         aspectRatio: 16 / 9,
                         child: Image.network(
-                          report.imageUrls.first,
+                          report.getFullImageUrl(report.imageUrls.first),
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) => Container(
                             color: AppColors.surface,
