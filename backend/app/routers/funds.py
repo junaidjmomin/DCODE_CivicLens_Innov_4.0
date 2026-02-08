@@ -172,6 +172,33 @@ async def upload_bill(
     await db.commit()
     await db.refresh(fund)
 
+    # 4. Broadcast real-time update to dashboard
+    try:
+        from app.services.websocket_service import broadcast_fund_tracking_update, broadcast_disbursement_update
+        
+        # Fundamental tracking update
+        await broadcast_fund_tracking_update({
+            "id": str(fund.id),
+            "fund_reference": fund.fund_reference,
+            "issue_tracking_id": issue_tracking_id,
+            "status": fund.status,
+            "amount": fund.released_amount or fund.approved_amount or fund.estimated_amount,
+            "contractor": fund.contractor_name
+        })
+        
+        # If funds were released, broadcast disbursement
+        if release_tx:
+            await broadcast_disbursement_update({
+                "fund_reference": fund.fund_reference,
+                "amount": fund.released_amount,
+                "status": "released",
+                "tx_hash": release_tx,
+                "department": issue.department,
+                "ward_id": str(issue.ward_id) if issue.ward_id else None
+            })
+    except Exception as e:
+        print(f"⚠️ WebSocket broadcast failed: {e}")
+
     return {
         "status": "success",
         "fund_reference": fund.fund_reference,
@@ -216,6 +243,19 @@ async def approve_fund(
 
     await db.commit()
     await db.refresh(fund)
+
+    # Broadcast approval to dashboards
+    try:
+        from app.services.websocket_service import broadcast_fund_tracking_update
+        await broadcast_fund_tracking_update({
+            "id": str(fund.id),
+            "fund_reference": fund.fund_reference,
+            "status": fund.status,
+            "amount": fund.released_amount,
+            "tx_hash": fund.release_tx_hash
+        })
+    except Exception as e:
+        print(f"⚠️ WebSocket broadcast failed: {e}")
 
     return {
         "status": "success",

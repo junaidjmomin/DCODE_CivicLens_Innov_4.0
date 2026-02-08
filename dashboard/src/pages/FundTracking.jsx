@@ -24,13 +24,13 @@ function FundTracking() {
     const [loading, setLoading] = useState(true);
     const [approvingId, setApprovingId] = useState(null);
     const [newAmount, setNewAmount] = useState('');
-    
+
     // Real-time updates state
     const [wsConnected, setWsConnected] = useState(false);
     const [budgetAlerts, setBudgetAlerts] = useState([]);
     const [liveUpdates, setLiveUpdates] = useState([]);
     const wsRef = useRef(null);
-    
+
     // Enhanced fund tracking data
     const [enhancedFundData, setEnhancedFundData] = useState(null);
     const [disbursementAnalytics, setDisbursementAnalytics] = useState(null);
@@ -62,7 +62,7 @@ function FundTracking() {
                                 time: new Date().toLocaleTimeString(),
                                 data: data.data
                             }, ...prev.slice(0, 9)]);
-                            
+
                             // Refresh enhanced fund data
                             fetchEnhancedData();
                             break;
@@ -74,7 +74,7 @@ function FundTracking() {
                                 time: new Date().toLocaleTimeString(),
                                 data: data.data
                             }, ...prev.slice(0, 9)]);
-                            
+
                             // Refresh fund data
                             fetchData();
                             break;
@@ -86,7 +86,7 @@ function FundTracking() {
                                 time: new Date().toLocaleTimeString(),
                                 data: data.data
                             }, ...prev.slice(0, 9)]);
-                            
+
                             // Update budget alerts
                             fetchBudgetAlerts();
                             break;
@@ -98,7 +98,7 @@ function FundTracking() {
                                 time: new Date().toLocaleTimeString(),
                                 data: data.data
                             }, ...prev.slice(0, 9)]);
-                            
+
                             fetchData();
                             break;
 
@@ -154,7 +154,7 @@ function FundTracking() {
             setLoading(false);
         }
     };
-    
+
     const fetchEnhancedData = async () => {
         try {
             const [enhancedData, analyticsData] = await Promise.all([
@@ -167,7 +167,7 @@ function FundTracking() {
             console.error('Failed to fetch enhanced fund data:', err);
         }
     };
-    
+
     const fetchBudgetAlerts = async () => {
         try {
             const alertsData = await api.request('/analytics/budget-alerts');
@@ -181,13 +181,13 @@ function FundTracking() {
         fetchData();
         fetchEnhancedData();
         fetchBudgetAlerts();
-        
+
         // Refresh every 30 seconds
         const interval = setInterval(() => {
             fetchData();
             fetchEnhancedData();
         }, 30000);
-        
+
         return () => clearInterval(interval);
     }, []);
 
@@ -313,8 +313,8 @@ function FundTracking() {
                 <div className="metric-card">
                     <div className="metric-icon" style={{ background: 'rgba(139, 92, 246, 0.2)', color: '#8b5cf6' }}><Shield size={24} /></div>
                     <div className="metric-value">
-                        {enhancedFundData && enhancedFundData.governance_rating ? 
-                            `${enhancedFundData.governance_rating}/100` : 
+                        {enhancedFundData && enhancedFundData.governance_rating ?
+                            `${enhancedFundData.governance_rating}/100` :
                             `${stats.verification_rate}%`
                         }
                     </div>
@@ -393,6 +393,9 @@ function FundTracking() {
                                         )
                                     ) : (
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                                            {fund.bill_image_url && (
+                                                <a href={`http://localhost:8000${fund.bill_image_url}`} target="_blank" rel="noreferrer" style={{ color: '#8b5cf6', textDecoration: 'none', fontSize: '0.875rem' }}>View Bill <ExternalLink size={10} /></a>
+                                            )}
                                             {fund.escrow_tx_hash && (
                                                 <a href={`https://sepolia.etherscan.io/tx/${fund.escrow_tx_hash}`} target="_blank" rel="noreferrer" style={{ color: '#3b82f6', textDecoration: 'none', fontSize: '0.875rem' }}>Escrow Proof <ExternalLink size={10} /></a>
                                             )}
@@ -468,9 +471,9 @@ function FundTracking() {
                                     borderRadius: '50%',
                                     background: update.type === 'alert' ? '#ef4444'
                                         : update.type === 'budget' ? '#8b5cf6'
-                                        : update.type === 'disbursement' ? '#3b82f6'
-                                        : update.type === 'ai' ? '#f59e0b'
-                                        : '#22c55e',
+                                            : update.type === 'disbursement' ? '#3b82f6'
+                                                : update.type === 'ai' ? '#f59e0b'
+                                                    : '#22c55e',
                                     flexShrink: 0
                                 }} />
                                 <div style={{ flex: 1 }}>
