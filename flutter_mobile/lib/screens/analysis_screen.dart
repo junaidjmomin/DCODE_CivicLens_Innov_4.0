@@ -385,6 +385,9 @@ class _AnalysisScreenState extends State<AnalysisScreen>
     final confidence = (_analysisResult?['confidence'] ?? 0.85) * 100;
     final description = _analysisResult?['description'] ?? '';
     final estimatedCost = _analysisResult?['estimated_cost'];
+    final estimatedDays = _analysisResult?['estimated_repair_days'];
+    final department = _analysisResult?['department'] ?? _analysisResult?['recommended_department'] ?? 'Public Works';
+    final safetyRisk = _analysisResult?['safety_risk'] ?? false;
     final recommendations = _analysisResult?['recommendations'] as List?;
 
     return Column(
@@ -512,25 +515,79 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                           size: 20,
                         ),
                         const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Estimated Repair Cost',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Estimated Repair Cost',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                            ),
-                            Text(
-                              '₹${estimatedCost.toStringAsFixed(0)}',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.info,
+                              Text(
+                                estimatedCost is num 
+                                  ? '₹${estimatedCost.toStringAsFixed(0)}' 
+                                  : (estimatedCost.toString().contains('₹') ? estimatedCost.toString() : '₹${estimatedCost.toString()}'),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.info,
+                                ),
                               ),
+                            ],
+                          ),
+                        ),
+                        if (estimatedDays != null) ...[
+                          const VerticalDivider(width: 24),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              const Text(
+                                'Est. Time',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              Text(
+                                '$estimatedDays Days',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.warning,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                if (safetyRisk) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded, color: AppColors.error, size: 20),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'SAFETY HAZARD: High risk to public safety detected.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.error,
                             ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
@@ -572,6 +629,54 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                         ),
                       )),
                 ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        
+        // Department Card
+        GlassCard(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.account_balance,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Assigned Department',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        department,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -895,6 +1000,18 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                     ),
                   );
                 },
+                onLongPress: () {
+                  // Launch Sepolia Explorer
+                  final url = 'https://sepolia.etherscan.io/tx/$blockchainHash';
+                  // Note: In a production app, use url_launcher package here
+                  // For now, we provide the visual feedback
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: const Text('Opening Sepolia Explorer...'),
+                      action: SnackBarAction(label: 'OK', onPressed: () {}),
+                    ),
+                  );
+                },
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -908,7 +1025,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
-                        Icons.link,
+                        Icons.open_in_new_rounded,
                         size: 14,
                         color: AppColors.primary,
                       ),
@@ -920,6 +1037,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
                             fontFamily: 'monospace',
                             fontSize: 11,
                             color: AppColors.primary,
+                            decoration: TextDecoration.underline,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),

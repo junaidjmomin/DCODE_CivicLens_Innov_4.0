@@ -315,7 +315,7 @@ function CameraView({ onCapture, onBack }) {
     }
 
     setGpsStatus('acquiring');
-    
+
     const successHandler = async (position) => {
       const { latitude, longitude, accuracy, altitude } = position.coords;
       const newLocation = {
@@ -325,14 +325,14 @@ function CameraView({ onCapture, onBack }) {
         altitude: altitude,
         timestamp: position.timestamp
       };
-      
+
       setLocation(newLocation);
       // GPS is locked as soon as we have valid coordinates
       setGpsStatus('locked');
-      
+
       // Fetch address and ward info
       fetchAddress(latitude, longitude);
-      
+
       try {
         const wardData = await api.getWard(latitude, longitude);
         if (wardData) {
@@ -410,12 +410,12 @@ function CameraView({ onCapture, onBack }) {
 
       {/* GPS Status Card */}
       <div style={{ padding: '0 16px', marginBottom: 20 }}>
-        <div className="card-glass" style={{ 
-          borderLeft: `4px solid ${gpsStatus === 'locked' ? '#30D158' : gpsStatus === 'error' ? '#FF453A' : '#FFD60A'}` 
+        <div className="card-glass" style={{
+          borderLeft: `4px solid ${gpsStatus === 'locked' ? '#30D158' : gpsStatus === 'error' ? '#FF453A' : '#FFD60A'}`
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-            <div style={{ 
-              width: 40, height: 40, borderRadius: 10, 
+            <div style={{
+              width: 40, height: 40, borderRadius: 10,
               background: gpsStatus === 'locked' ? 'rgba(48,209,88,0.2)' : gpsStatus === 'error' ? 'rgba(255,69,58,0.2)' : 'rgba(255,214,10,0.2)',
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20
             }}>
@@ -443,7 +443,7 @@ function CameraView({ onCapture, onBack }) {
                   <div style={{ fontSize: 15, fontWeight: 600, fontFamily: 'monospace' }}>{location.lng.toFixed(6)}</div>
                 </div>
               </div>
-              
+
               {address && (
                 <div style={{ paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
                   <div style={{ fontSize: 10, color: '#8e8e93', fontWeight: 700, marginBottom: 4 }}>ADDRESS</div>
@@ -464,19 +464,19 @@ function CameraView({ onCapture, onBack }) {
 
       {/* Camera Capture Area */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-        <input 
-          type="file" 
-          accept="image/*" 
-          capture="environment" 
-          ref={fileInputRef} 
-          style={{ display: 'none' }} 
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          ref={fileInputRef}
+          style={{ display: 'none' }}
           onChange={handleCapture}
         />
-        
-        <div 
+
+        <div
           onClick={() => canCapture && fileInputRef.current.click()}
-          style={{ 
-            width: 160, height: 160, borderRadius: '50%', 
+          style={{
+            width: 160, height: 160, borderRadius: '50%',
             background: canCapture ? 'linear-gradient(135deg, #0A84FF, #5E5CE6)' : '#1c1c1e',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
             cursor: canCapture ? 'pointer' : 'not-allowed',
@@ -514,7 +514,7 @@ function CameraView({ onCapture, onBack }) {
         </button>
 
         <p style={{ color: '#8e8e93', fontSize: 13, textAlign: 'center', marginTop: 20, maxWidth: 280 }}>
-          {canCapture 
+          {canCapture
             ? 'GPS location will be automatically tagged to your photo'
             : 'Please wait for GPS lock before capturing'
           }
@@ -532,14 +532,14 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
   const performUpload = async () => {
     setStatus('uploading');
     setErrorMsg(null);
-    
+
     try {
       const data = await api.submitIssue(imageFile, location, wardInfo?.ward_id);
-      
+
       if (data.detail) {
         throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
       }
-      
+
       if (data.id || data.tracking_id) {
         setResult(data);
         setStatus('completed');
@@ -553,8 +553,8 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
     }
   };
 
-  useEffect(() => { 
-    performUpload(); 
+  useEffect(() => {
+    performUpload();
   }, []);
 
   // Extract AI analysis data
@@ -571,7 +571,7 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
   const authenticity = ai?.authenticity_score || 0.95;
 
   const getSeverityColor = (sev) => {
-    switch(sev?.toLowerCase()) {
+    switch (sev?.toLowerCase()) {
       case 'critical': return '#FF453A';
       case 'high': return '#FF9F0A';
       case 'medium': return '#0A84FF';
@@ -600,12 +600,12 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
       {/* Image Preview */}
       <div style={{ position: 'relative', height: '35vh' }}>
         <img src={imageSrc} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="Captured issue" />
-        
+
         {status !== 'completed' && (
-          <div style={{ 
-            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, 
-            background: 'rgba(0,0,0,0.7)', 
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' 
+          <div style={{
+            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.7)',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
           }}>
             <div className="spinning" style={{ fontSize: 40, marginBottom: 15 }}>🔍</div>
             <div style={{ fontWeight: 700, marginBottom: 5 }}>
@@ -646,8 +646,8 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
 
               {/* Issue Type & Severity */}
               <div style={{ display: 'flex', gap: 10, marginBottom: 15, flexWrap: 'wrap' }}>
-                <div style={{ 
-                  padding: '10px 16px', borderRadius: 10, 
+                <div style={{
+                  padding: '10px 16px', borderRadius: 10,
                   background: 'rgba(10,132,255,0.15)', border: '1px solid rgba(10,132,255,0.3)'
                 }}>
                   <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 2 }}>TYPE</div>
@@ -655,8 +655,8 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
                     {issueType.replace(/_/g, ' ').toUpperCase()}
                   </div>
                 </div>
-                <div style={{ 
-                  padding: '10px 16px', borderRadius: 10, 
+                <div style={{
+                  padding: '10px 16px', borderRadius: 10,
                   background: `${getSeverityColor(severity)}15`, border: `1px solid ${getSeverityColor(severity)}40`
                 }}>
                   <div style={{ fontSize: 10, color: '#8e8e93', marginBottom: 2 }}>SEVERITY</div>
@@ -697,12 +697,29 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
                   <div style={{ fontSize: 11, color: '#8e8e93' }}>This issue poses immediate risk to public safety</div>
                 </div>
               )}
+
+              {/* Duplicate Detection Warning */}
+              {ai?.duplicate_detection?.is_duplicate && (
+                <div style={{ marginTop: 12, padding: '12px', background: 'rgba(255,159,10,0.15)', borderRadius: 10, border: '1px solid rgba(255,159,10,0.3)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <span style={{ fontSize: 16 }}>📑</span>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#FF9F0A' }}>POTENTIAL DUPLICATE</div>
+                  </div>
+                  <div style={{ fontSize: 13, color: '#e5e5e7', lineHeight: 1.4, marginBottom: 8 }}>
+                    Similar issue already reported nearby: <strong>#{ai.duplicate_detection.existing_issue_id || ai.duplicate_detection.existing_issue?.tracking_id}</strong>
+                  </div>
+                  <div style={{ fontSize: 11, color: '#8e8e93', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Similarity: {ai.duplicate_detection.similarity.toFixed(1)}%</span>
+                    <span>Distance: {ai.duplicate_detection.existing_issue?.distance_meters || '?'}m</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Location Card */}
             <div className="card-glass" style={{ marginBottom: 15 }}>
               <div style={{ fontSize: 12, color: '#8e8e93', fontWeight: 800, marginBottom: 10 }}>📍 LOCATION TAGGED</div>
-              
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
                 <div>
                   <div style={{ fontSize: 10, color: '#8e8e93' }}>LATITUDE</div>
@@ -721,7 +738,7 @@ function AnalysisView({ imageFile, imageSrc, location, wardInfo, address, onConf
                 </div>
               )}
 
-              <button 
+              <button
                 onClick={() => window.open(`https://www.google.com/maps?q=${location?.lat},${location?.lng}`, '_blank')}
                 style={{ marginTop: 12, width: '100%', padding: 12, borderRadius: 8, background: 'rgba(10,132,255,0.2)', border: '1px solid rgba(10,132,255,0.3)', color: '#0A84FF', fontWeight: 600, fontSize: 13 }}
               >

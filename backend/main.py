@@ -43,6 +43,15 @@ async def lifespan(app: FastAPI):
         
         print("✅ Database tables created successfully")
         
+        # Warm up the duplicate detector
+        try:
+            from app.services.duplicate_detection import perceptual_hasher
+            from app.core.database import async_session_maker
+            print("🔥 Warming up duplicate detector...")
+            await perceptual_hasher.warm_up(async_session_maker)
+        except Exception as e:
+            print(f"⚠️ Duplicate detector warm-up failed: {e}")
+
         if settings.is_sqlite:
             print("⚠️ Using SQLite fallback - data will be local only")
             print("   For shared mobile/dashboard data, configure PostgreSQL")

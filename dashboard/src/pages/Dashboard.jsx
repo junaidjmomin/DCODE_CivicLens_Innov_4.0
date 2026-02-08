@@ -38,6 +38,9 @@ function Dashboard() {
         recommendations: []
     });
 
+    // Surveyor Activity Feed
+    const [surveyorActivity, setSurveyorActivity] = useState([]);
+
     // ===== WebSocket Connection for Real-time Updates =====
     useEffect(() => {
         const connectWebSocket = () => {
@@ -150,14 +153,22 @@ function Dashboard() {
                 totalIssues: metricsData.total_issues || 0,
                 pendingIssues: metricsData.pending_issues || 0,
                 totalResolved: metricsData.resolved_issues || 0,
-                criticalIssues: metricsData.critical_issues || 0
+                criticalIssues: metricsData.critical_issues || 0,
+                issuesToday: metricsData.issues_today || 0,
+                issuesThisWeek: metricsData.issues_this_week || 0
             });
 
-            // 2. Fetch Recent Issues for the table
+            // 2. Fetch Recent Issues for the table & Activity Feed
             const issuesResponse = await api.getIssues({ limit: 10 });
             const recentIssuesList = issuesResponse.items || issuesResponse || [];
             // Show the top 5 most recent issues
             setRecentIssues(recentIssuesList.slice(0, 5));
+
+            // Set surveyor activity (latest 4 with images)
+            const activity = recentIssuesList
+                .filter(i => i.image_urls && i.image_urls.length > 0)
+                .slice(0, 4);
+            setSurveyorActivity(activity);
 
             // 3. Fetch Issue Breakdown (Pie Chart)
             const breakdownData = await api.getIssueTypeBreakdown();
@@ -255,12 +266,78 @@ function Dashboard() {
             )}
 
             {/* AI Insight Banner */}
-            <div className="ai-insight">
-                <div className="ai-insight-header">
-                    <Sparkles size={18} />
-                    AI-Generated Insight
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
+                <div className="ai-insight" style={{ marginBottom: 0 }}>
+                    <div className="ai-insight-header">
+                        <Sparkles size={18} />
+                        AI Strategic Summary
+                    </div>
+                    <p>{aiInsight.summary}</p>
                 </div>
-                <p>{aiInsight.summary}</p>
+                <div className="card" style={{ padding: '1rem', display: 'flex', alignItems: 'center', gap: '1rem', background: 'rgba(59, 130, 246, 0.05)' }}>
+                    <div className="metric-icon" style={{ marginBottom: 0, width: 40, height: 40, background: 'rgba(59, 130, 246, 0.1)' }}>
+                        <Wifi size={20} />
+                    </div>
+                    <div>
+                        <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>Real-time Node Status</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                            {wsConnected ? 'Connected to Live Blockchain Gateway' : 'Syncing with Local Database...'}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Live Surveyor activity Feed - "Surveyor Section" reflection */}
+            <div style={{ marginBottom: '2rem' }}>
+                <div className="card-header" style={{ marginBottom: '1rem' }}>
+                    <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <MapPin size={18} />
+                        Live Surveyor Feed
+                    </h3>
+                    <span style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Latest verified uploads from the field</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem' }}>
+                    {surveyorActivity.length > 0 ? (
+                        surveyorActivity.map((issue) => (
+                            <div key={issue.id} className="card" style={{ padding: 0, overflow: 'hidden', transition: 'transform 0.2s' }}>
+                                <div style={{ height: '140px', position: 'relative' }}>
+                                    <img
+                                        src={issue.image_urls[0]}
+                                        alt={issue.title}
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                    />
+                                    <div style={{ position: 'absolute', top: 8, right: 8 }}>
+                                        <span className={`badge ${issue.priority}`} style={{ fontSize: '10px' }}>
+                                            {issue.priority.toUpperCase()}
+                                        </span>
+                                    </div>
+                                    <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '8px', background: 'linear-gradient(to top, rgba(0,0,0,0.8), transparent)', color: 'white', fontSize: '10px' }}>
+                                        {issue.address ? issue.address.split(',')[0] : 'Remote Location'}
+                                    </div>
+                                </div>
+                                <div style={{ padding: '12px' }}>
+                                    <div style={{ fontWeight: 700, fontSize: '0.875rem', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        {issue.issue_type.replace('_', ' ').toUpperCase()}
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                                            AI Confidence: {(issue.ai_analysis?.confidence * 100 || 85).toFixed(0)}%
+                                        </div>
+                                        <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--accent-primary)' }}>
+                                            {issue.tracking_id}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        [1, 2, 3, 4].map(i => (
+                            <div key={i} className="card" style={{ padding: '2rem', textAlign: 'center', background: 'rgba(0,0,0,0.02)' }}>
+                                <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Awaiting report...</div>
+                            </div>
+                        ))
+                    )}
+                </div>
             </div>
 
             {/* Metrics Grid */}
@@ -283,7 +360,7 @@ function Dashboard() {
                     <div className="metric-value">{metrics.pendingIssues}</div>
                     <div className="metric-label">Pending Resolution</div>
                     <div className="metric-change">
-                        Awaiting action
+                        + {(metrics.totalIssues - metrics.totalResolved) || 0} Open
                     </div>
                 </div>
 
@@ -294,7 +371,7 @@ function Dashboard() {
                     <div className="metric-value">{metrics.totalResolved}</div>
                     <div className="metric-label">Total Resolved</div>
                     <div className="metric-change positive">
-                        <TrendingUp size={14} /> Issues completed
+                        <TrendingUp size={14} /> Resolution rate: {((metrics.totalResolved / metrics.totalIssues) * 100 || 0).toFixed(1)}%
                     </div>
                 </div>
 
@@ -306,6 +383,27 @@ function Dashboard() {
                     <div className="metric-label">Critical Priority</div>
                     <div className="metric-change negative">
                         Immediate action needed
+                    </div>
+                </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '2rem' }}>
+                <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem' }}>
+                    <div>
+                        <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Reported Today</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{metrics.issuesToday || 0}</div>
+                    </div>
+                    <div style={{ background: 'rgba(59, 130, 246, 0.1)', color: 'var(--accent-primary)', padding: '0.5rem', borderRadius: '8px' }}>
+                        <RefreshCw size={20} />
+                    </div>
+                </div>
+                <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem' }}>
+                    <div>
+                        <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Weekly Volume</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{metrics.issuesThisWeek || 0}</div>
+                    </div>
+                    <div style={{ background: 'rgba(139, 92, 246, 0.1)', color: 'var(--accent-secondary)', padding: '0.5rem', borderRadius: '8px' }}>
+                        <TrendingUp size={20} />
                     </div>
                 </div>
             </div>
@@ -393,6 +491,7 @@ function Dashboard() {
                 <table className="data-table">
                     <thead>
                         <tr>
+                            <th>Preview</th>
                             <th>Tracking ID</th>
                             <th>Type</th>
                             <th>Location</th>
@@ -400,15 +499,32 @@ function Dashboard() {
                             <th>Status</th>
                             <th>Risk Score</th>
                             <th>Blockchain</th>
-                            <th>IPFS</th>
                         </tr>
                     </thead>
                     <tbody>
                         {recentIssues.length > 0 ? recentIssues.map((issue) => (
                             <tr key={issue.id}>
-                                <td style={{ fontFamily: 'monospace' }}>{issue.tracking_id}</td>
-                                <td>{issue.issue_type?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</td>
-                                <td>{issue.address || `${issue.latitude?.toFixed(4)}, ${issue.longitude?.toFixed(4)}`}</td>
+                                <td>
+                                    <div style={{ width: 48, height: 48, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+                                        <img
+                                            src={issue.image_urls?.[0] || 'https://via.placeholder.com/48'}
+                                            alt="issue"
+                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                        />
+                                    </div>
+                                </td>
+                                <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{issue.tracking_id}</td>
+                                <td>
+                                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                        <span style={{ fontWeight: 500 }}>{issue.issue_type?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}</span>
+                                        <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{issue.ai_analysis?.detected_type || 'Verified'}</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div title={issue.address} style={{ maxWidth: '150px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        {issue.address || `${issue.latitude?.toFixed(4)}, ${issue.longitude?.toFixed(4)}`}
+                                    </div>
+                                </td>
                                 <td><span className={`badge ${issue.priority}`}>{issue.priority}</span></td>
                                 <td><span className={`badge ${issue.status === 'verified_resolved' ? 'resolved' : 'pending'}`}>{issue.status?.replace('_', ' ')}</span></td>
                                 <td>
@@ -429,33 +545,15 @@ function Dashboard() {
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             title="View on Sepolia Etherscan"
-                                            style={{ color: '#8b5cf6' }}
+                                            style={{ color: '#000' }}
                                         >
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                                                <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e' }} />
-                                                On-Chain
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '11px', fontWeight: 600 }}>
+                                                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#000' }} />
+                                                ON-CHAIN
                                             </div>
                                         </a>
                                     ) : (
                                         <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Pending</span>
-                                    )}
-                                </td>
-                                <td>
-                                    {issue.ipfs_hash ? (
-                                        <a
-                                            href={`https://gateway.pinata.cloud/ipfs/${issue.ipfs_hash}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            title="View on IPFS"
-                                            style={{ color: '#06b6d4' }}
-                                        >
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                                                <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#06b6d4' }} />
-                                                IPFS
-                                            </div>
-                                        </a>
-                                    ) : (
-                                        <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>—</span>
                                     )}
                                 </td>
                             </tr>

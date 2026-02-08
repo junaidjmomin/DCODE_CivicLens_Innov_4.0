@@ -184,6 +184,12 @@ async def analyze_issue_image(
             "priority": result.get("severity_assessment", "medium"),
             "description": result.get("reasoning", ""),
             "confidence": result.get("confidence", 0.0),
+            "estimated_cost": result.get("estimated_repair_cost", "0"),
+            "estimated_repair_cost": result.get("estimated_repair_cost", "0"),
+            "estimated_repair_days": result.get("estimated_repair_days", 0),
+            "recommended_department": result.get("recommended_department", "Public Works"),
+            "department": result.get("recommended_department", "Public Works"),
+            "safety_risk": result.get("safety_risk", False),
             "raw_analysis": result
         }
     except Exception as e:
@@ -305,6 +311,12 @@ async def create_issue(
         description=description,
         location=(latitude, longitude)
     )
+    
+    # Compute Perceptual Hash for storage and duplication detection
+    phash = None
+    if image_data:
+        from app.services.duplicate_detection import perceptual_hasher
+        phash = perceptual_hasher._compute_phash(image_data)
     
     print(f"🤖 AI Analysis Result: {ai_result}")  # Debug logging
     
@@ -477,6 +489,7 @@ async def create_issue(
     # Enhance AI analysis with duplicate and priority override info
     enhanced_ai_analysis = {
         **ai_result,
+        "phash": phash, # Store for persistent state warm-up
         "duplicate_detection": duplicate_info,
         "priority_override": priority_override_info,
         "anomaly_check": {
@@ -518,9 +531,9 @@ async def create_issue(
     await db.refresh(issue)
     
     # Register this issue for future duplicate detection
-    if image_data:
-        perceptual_hasher.register_issue(
-            image_bytes=image_data,
+    if image_data and phash:
+        perceptual_hasher.register_with_phash(
+            phash=phash,
             issue_id=str(issue.id),
             tracking_id=tracking_id,
             issue_type=issue_type_enum.value,

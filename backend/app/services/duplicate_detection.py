@@ -248,10 +248,78 @@ class PerceptualHasher:
         # Store in hash index
         self.hash_store[phash].append(issue_data)
         
-        # Store in location index
-        self.location_index[location_key].append(issue_data)
-        
         return phash
+
+    async def warm_up(self, db_session_maker):
+        """Warm up the cache by loading recent issues from the database."""
+        try:
+            from sqlalchemy import select
+            from app.models.issue import Issue
+            from app.models.issue import IssueStatus
+            
+            async with db_session_maker() as db:
+                # Load issues from the last 30 days that aren't resolved
+                cutoff = datetime.utcnow() - timedelta(days=30)
+                result = await db.execute(
+                    select(Issue).where(
+                        Issue.created_at >= cutoff
+                    )
+                )
+                issues = result.scalars().all()
+                
+                count = 0
+                for issue in issues:
+                    # We can't re-compute phash without original image bytes
+                    # but we can store the one from the database if it exists
+                    # or skip if we're strictly doing image comparison.
+                    # For now, we register them so location-based checks work.
+                    
+                    # If the issue already has a phash stored in DB/AI analysis, use it
+                    stored_phash = issue.ai_analysis.get("phash") if issue.ai_analysis else None
+                    
+                    if stored_phash:
+                        self.register_with_phash(
+                            phash=stored_phash,
+                            issue_id=str(issue.id),
+                            tracking_id=issue.tracking_id,
+                            issue_type=issue.issue_type,
+                            status=issue.status,
+                            location=(issue.latitude, issue.longitude),
+                            created_at=issue.created_at
+                        )
+                        count += 1
+                
+                logger.info(f"🔥 Duplicate detector warmed up with {count} recent issues")
+                return count
+        except Exception as e:
+            logger.error(f"Error warming up duplicate detector: {e}")
+            return 0
+
+    def register_with_phash(
+        self,
+        phash: str,
+        issue_id: str,
+        tracking_id: str,
+        issue_type: str,
+        status: str,
+        location: Tuple[float, float],
+        created_at: Optional[datetime] = None
+    ):
+        """Register an issue using a pre-computed phash."""
+        location_key = self._get_location_key(location[0], location[1])
+        
+        issue_data = {
+            "issue_id": issue_id,
+            "tracking_id": tracking_id,
+            "issue_type": issue_type,
+            "status": status,
+            "location": location,
+            "created_at": created_at or datetime.utcnow(),
+            "phash": phash
+        }
+        
+        self.hash_store[phash].append(issue_data)
+        self.location_index[location_key].append(issue_data)
     
     def get_stats(self) -> Dict:
         """Get statistics about stored hashes."""
