@@ -23,13 +23,14 @@ dependencies:
   provider: ^6.1.1
   
   # Location & Maps
-  geolocator: ^11.0.0
+  geolocator: ^14.0.2
   geocoding: ^3.0.0
   google_maps_flutter: ^2.5.3
   
   # Camera & Media
   image_picker: ^1.0.7
   camera: ^0.10.5+9
+  file_picker: ^8.0.0
   
   # Storage
   shared_preferences: ^2.2.2

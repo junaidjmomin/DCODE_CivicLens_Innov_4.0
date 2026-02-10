@@ -1,3 +1,5 @@
+import '../config/api_config.dart';
+
 class User {
   final String id;
   final String name;
@@ -135,7 +137,7 @@ class Issue {
       return relativeUrl;
     }
     // Use the base URL from ApiConfig
-    return 'http://10.149.215.174:8000$relativeUrl';
+    return '${ApiConfig.baseUrl}$relativeUrl';
   }
   
   List<String> get fullImageUrls => imageUrls.map((url) => getFullImageUrl(url)).toList();

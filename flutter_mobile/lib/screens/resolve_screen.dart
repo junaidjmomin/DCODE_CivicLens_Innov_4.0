@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../config/api_config.dart';
@@ -23,25 +24,182 @@ class _ResolveScreenState extends State<ResolveScreen> {
   final _billAmountController = TextEditingController();
   final _descriptionController = TextEditingController();
   XFile? _proofImage;
-  XFile? _billImage;
+  File? _billFile;
+  String? _billFileName;
+  bool _isBillPdf = false;
   String _stage = 'details'; // details, uploading, resolved
   String? _error;
+  Map<String, dynamic>? _extractedBillData;
 
-  Future<void> _pickImage(bool isBill) async {
+  Future<void> _pickProofImage() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textTertiary,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Select Image Source',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.camera_alt_rounded, color: AppColors.primary),
+                ),
+                title: const Text('Camera'),
+                subtitle: const Text('Take a photo now', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.photo_library_rounded, color: AppColors.success),
+                ),
+                title: const Text('Gallery'),
+                subtitle: const Text('Choose from gallery', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (source == null) return;
+
     final picker = ImagePicker();
     final image = await picker.pickImage(
-      source: ImageSource.camera,
+      source: source,
       imageQuality: 80,
     );
-    
+
     if (image != null && mounted) {
-      setState(() {
-        if (isBill) {
-          _billImage = image;
-        } else {
-          _proofImage = image;
-        }
-      });
+      setState(() => _proofImage = image);
+    }
+  }
+
+  Future<void> _pickBillFile() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textTertiary,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Upload Bill',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.picture_as_pdf_rounded, color: AppColors.error),
+                ),
+                title: const Text('PDF Document'),
+                subtitle: const Text('Upload invoice/bill as PDF', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                onTap: () => Navigator.pop(ctx, 'pdf'),
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.camera_alt_rounded, color: AppColors.primary),
+                ),
+                title: const Text('Camera'),
+                subtitle: const Text('Take photo of bill', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                onTap: () => Navigator.pop(ctx, 'camera'),
+              ),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.photo_library_rounded, color: AppColors.success),
+                ),
+                title: const Text('Gallery'),
+                subtitle: const Text('Choose bill image from gallery', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                onTap: () => Navigator.pop(ctx, 'gallery'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (choice == null) return;
+
+    if (choice == 'pdf') {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+      );
+      if (result != null && result.files.single.path != null && mounted) {
+        setState(() {
+          _billFile = File(result.files.single.path!);
+          _billFileName = result.files.single.name;
+          _isBillPdf = true;
+        });
+      }
+    } else {
+      final source = choice == 'camera' ? ImageSource.camera : ImageSource.gallery;
+      final picker = ImagePicker();
+      final image = await picker.pickImage(source: source, imageQuality: 80);
+      if (image != null && mounted) {
+        setState(() {
+          _billFile = File(image.path);
+          _billFileName = image.name;
+          _isBillPdf = false;
+        });
+      }
     }
   }
 
@@ -67,13 +225,24 @@ class _ResolveScreenState extends State<ResolveScreen> {
       );
 
       // 2. Upload bill if provided
-      if (_billImage != null) {
+      if (_billFile != null) {
         final amount = double.tryParse(_billAmountController.text);
-        await issueProvider.uploadBill(
+        final result = await issueProvider.uploadBill(
           claimId: claimId,
-          imagePath: _billImage!.path,
+          imagePath: _billFile!.path,
           amount: amount,
         );
+        if (result != null && mounted) {
+          setState(() => _extractedBillData = result['audit_data'] as Map<String, dynamic>?);
+          // Auto-fill amount from AI extraction if user didn't enter one
+          if (_billAmountController.text.isEmpty && result['audit_data'] != null) {
+            final extracted = result['audit_data'] as Map<String, dynamic>;
+            final totalAmt = extracted['total_amount'];
+            if (totalAmt != null && totalAmt != 0.0) {
+              _billAmountController.text = totalAmt.toString();
+            }
+          }
+        }
       }
 
       if (mounted) {
@@ -313,7 +482,7 @@ class _ResolveScreenState extends State<ResolveScreen> {
                               ),
                               const SizedBox(height: 8),
                               GestureDetector(
-                                onTap: () => _pickImage(false),
+                                onTap: _pickProofImage,
                                 child: Container(
                                   height: 140,
                                   decoration: BoxDecoration(
@@ -400,25 +569,52 @@ class _ResolveScreenState extends State<ResolveScreen> {
                         Expanded(
                           flex: 2,
                           child: GestureDetector(
-                            onTap: () => _pickImage(true),
+                            onTap: _pickBillFile,
                             child: Container(
                               height: 100,
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: _billImage != null
+                                  color: _billFile != null
                                       ? AppColors.info
                                       : AppColors.surfaceLight,
                                 ),
                               ),
-                              child: _billImage != null
+                              child: _billFile != null
                                   ? ClipRRect(
                                       borderRadius: BorderRadius.circular(10),
-                                      child: Image.file(
-                                        File(_billImage!.path),
-                                        fit: BoxFit.cover,
-                                      ),
+                                      child: _isBillPdf
+                                          ? Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                const Icon(
+                                                  Icons.picture_as_pdf_rounded,
+                                                  color: AppColors.error,
+                                                  size: 32,
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                                  child: Text(
+                                                    _billFileName ?? 'bill.pdf',
+                                                    style: const TextStyle(
+                                                      fontSize: 10,
+                                                      color: AppColors.textSecondary,
+                                                    ),
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    textAlign: TextAlign.center,
+                                                  ),
+                                                ),
+                                              ],
+                                            )
+                                          : Image.file(
+                                              _billFile!,
+                                              fit: BoxFit.cover,
+                                              width: double.infinity,
+                                              height: double.infinity,
+                                            ),
                                     )
                                   : const Column(
                                       mainAxisAlignment:
@@ -433,6 +629,13 @@ class _ResolveScreenState extends State<ResolveScreen> {
                                           'Upload Bill',
                                           style: TextStyle(
                                             fontSize: 11,
+                                            color: AppColors.textTertiary,
+                                          ),
+                                        ),
+                                        Text(
+                                          'PDF / Image',
+                                          style: TextStyle(
+                                            fontSize: 9,
                                             color: AppColors.textTertiary,
                                           ),
                                         ),
