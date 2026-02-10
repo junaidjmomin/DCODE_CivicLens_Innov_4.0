@@ -300,11 +300,12 @@ function Dashboard() {
                     {surveyorActivity.length > 0 ? (
                         surveyorActivity.map((issue) => (
                             <div key={issue.id} className="card" style={{ padding: 0, overflow: 'hidden', transition: 'transform 0.2s' }}>
-                                <div style={{ height: '140px', position: 'relative' }}>
+                                <div style={{ height: '140px', position: 'relative', background: '#f3f4f6' }}>
                                     <img
                                         src={issue.image_urls[0]}
                                         alt={issue.title}
                                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                        onError={(e) => { e.target.style.display = 'none'; }}
                                     />
                                     <div style={{ position: 'absolute', top: 8, right: 8 }}>
                                         <span className={`badge ${issue.priority}`} style={{ fontSize: '10px' }}>
@@ -505,12 +506,17 @@ function Dashboard() {
                         {recentIssues.length > 0 ? recentIssues.map((issue) => (
                             <tr key={issue.id}>
                                 <td>
-                                    <div style={{ width: 48, height: 48, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border-color)' }}>
-                                        <img
-                                            src={issue.image_urls?.[0] || 'https://via.placeholder.com/48'}
-                                            alt="issue"
-                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                        />
+                                    <div style={{ width: 48, height: 48, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border-color)', background: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        {issue.image_urls?.length > 0 ? (
+                                            <img
+                                                src={issue.image_urls[0]}
+                                                alt="issue"
+                                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                                onError={(e) => { e.target.style.display = 'none'; e.target.parentElement.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>'; }}
+                                            />
+                                        ) : (
+                                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                                        )}
                                     </div>
                                 </td>
                                 <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{issue.tracking_id}</td>

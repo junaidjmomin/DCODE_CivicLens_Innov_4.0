@@ -255,7 +255,9 @@ async def create_issue(
     image_data = None
     tracking_id = generate_tracking_id()
     
-    for image in images:
+    print(f"📸 Received {len(images)} image(s) for issue {tracking_id}")
+    for idx, image in enumerate(images):
+        print(f"  Image {idx}: filename={image.filename}, content_type={image.content_type}, size={image.size}")
         if image.content_type and image.content_type.startswith("image/"):
             # Ensure local storage directory exists
             save_dir = Path("uploads") / tracking_id
