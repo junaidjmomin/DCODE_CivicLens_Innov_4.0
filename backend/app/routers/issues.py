@@ -811,6 +811,52 @@ async def get_my_tasks(
     ]
 
 
+@router.get("/ward/{ward_id}")
+async def get_ward_issues(
+    ward_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get all issues for a specific ward (for engineers)."""
+    user_role = current_user.get("role", "").lower()
+    
+    # Allow officials, engineers, and admins
+    if user_role not in ["official", "admin", "engineer"]:
+        raise HTTPException(status_code=403, detail="Official or Engineer access required")
+    
+    query = select(Issue).where(Issue.ward_id == ward_id).order_by(Issue.created_at.desc())
+    result = await db.execute(query)
+    issues = result.scalars().all()
+    
+    return [
+        {
+            "id": str(issue.id),
+            "tracking_id": issue.tracking_id,
+            "title": issue.title,
+            "description": issue.description,
+            "issue_type": issue.issue_type,
+            "status": issue.status,
+            "priority": issue.priority,
+            "latitude": issue.latitude,
+            "longitude": issue.longitude,
+            "address": issue.address,
+            "risk_score": issue.risk_score,
+            "ai_analysis": issue.ai_analysis,
+            "image_urls": issue.image_urls,
+            "ipfs_hash": issue.ipfs_hash,
+            "reporter_id": str(issue.reporter_id) if issue.reporter_id else None,
+            "ward_id": str(issue.ward_id) if issue.ward_id else None,
+            "created_at": issue.created_at.isoformat() if issue.created_at else None,
+            "updated_at": issue.updated_at.isoformat() if issue.updated_at else None,
+            "resolved_at": issue.resolved_at.isoformat() if issue.resolved_at else None,
+            "department": _get_department_for_issue_type(issue.issue_type),
+            "before_image": issue.image_urls[0] if issue.image_urls else None,
+            "after_image": issue.resolution_image_urls[0] if issue.resolution_image_urls else None,
+        }
+        for issue in issues
+    ]
+
+
 @router.get("/{tracking_id}", response_model=IssueResponse)
 async def get_issue(
     tracking_id: str,
@@ -1451,51 +1497,6 @@ def _get_department_for_issue_type(issue_type: str) -> str:
     }
     return department_map.get(issue_type.lower(), "General Administration")
 
-
-@router.get("/ward/{ward_id}")
-async def get_ward_issues(
-    ward_id: str,
-    current_user: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Get all issues for a specific ward (for engineers)."""
-    user_role = current_user.get("role", "").lower()
-    
-    # Allow officials, engineers, and admins
-    if user_role not in ["official", "admin", "engineer"]:
-        raise HTTPException(status_code=403, detail="Official or Engineer access required")
-    
-    query = select(Issue).where(Issue.ward_id == ward_id).order_by(Issue.created_at.desc())
-    result = await db.execute(query)
-    issues = result.scalars().all()
-    
-    return [
-        {
-            "id": str(issue.id),
-            "tracking_id": issue.tracking_id,
-            "title": issue.title,
-            "description": issue.description,
-            "issue_type": issue.issue_type,
-            "status": issue.status,
-            "priority": issue.priority,
-            "latitude": issue.latitude,
-            "longitude": issue.longitude,
-            "address": issue.address,
-            "risk_score": issue.risk_score,
-            "ai_analysis": issue.ai_analysis,
-            "image_urls": issue.image_urls,
-            "ipfs_hash": issue.ipfs_hash,
-            "reporter_id": str(issue.reporter_id) if issue.reporter_id else None,
-            "ward_id": str(issue.ward_id) if issue.ward_id else None,
-            "created_at": issue.created_at.isoformat() if issue.created_at else None,
-            "updated_at": issue.updated_at.isoformat() if issue.updated_at else None,
-            "resolved_at": issue.resolved_at.isoformat() if issue.resolved_at else None,
-            "department": _get_department_for_issue_type(issue.issue_type),
-            "before_image": issue.image_urls[0] if issue.image_urls else None,
-            "after_image": issue.resolution_image_urls[0] if issue.resolution_image_urls else None,
-        }
-        for issue in issues
-    ]
 
 # ============ Smart Budget Management Helper Functions ============
 

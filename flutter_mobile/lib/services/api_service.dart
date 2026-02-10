@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
@@ -260,9 +261,18 @@ class ApiService {
       }
       if (description != null) request.fields['description'] = description;
 
-      request.files.add(await http.MultipartFile.fromPath('images', imagePath));
+      // Add image with explicit content type
+      final mimeType = lookupMimeType(imagePath) ?? 'image/jpeg';
+      final mimeTypeParts = mimeType.split('/');
+      request.files.add(await http.MultipartFile.fromPath(
+        'images',
+        imagePath,
+        contentType: MediaType(mimeTypeParts[0], mimeTypeParts[1]),
+      ));
 
-      final streamedResponse = await request.send();
+      debugPrint('Submitting issue with image: $imagePath (type: $mimeType)');
+
+      final streamedResponse = await request.send().timeout(const Duration(seconds: 120));
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200 || response.statusCode == 201) {
