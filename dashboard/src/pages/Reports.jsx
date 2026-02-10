@@ -10,10 +10,10 @@ function Reports() {
 
     // Generate and download report as text file
     const downloadReport = (report) => {
-        const today = new Date().toLocaleDateString('en-IN', { 
-            year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' 
+        const today = new Date().toLocaleDateString('en-IN', {
+            year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
         });
-        
+
         let content = `
 ╔════════════════════════════════════════════════════════════════╗
 ║                    CIVICLENS REPORT                            ║
@@ -46,13 +46,13 @@ AUDIT DETAILS
 
 SPENDING BY DEPARTMENT
 ----------------------
-${budgetSummary.spending_by_department ? Object.entries(budgetSummary.spending_by_department).map(([dept, amount]) => 
-    `• ${dept}: ₹${(amount/100000).toFixed(2)} Lakhs`).join('\n') : 'No data available'}
+${budgetSummary.spending_by_department ? Object.entries(budgetSummary.spending_by_department).map(([dept, amount]) =>
+                `• ${dept}: ₹${(amount / 100000).toFixed(2)} Lakhs`).join('\n') : 'No data available'}
 
 SPENDING BY CATEGORY
 --------------------
-${budgetSummary.spending_by_category ? Object.entries(budgetSummary.spending_by_category).map(([cat, amount]) => 
-    `• ${cat}: ₹${(amount/100000).toFixed(2)} Lakhs`).join('\n') : 'No data available'}
+${budgetSummary.spending_by_category ? Object.entries(budgetSummary.spending_by_category).map(([cat, amount]) =>
+                    `• ${cat}: ₹${(amount / 100000).toFixed(2)} Lakhs`).join('\n') : 'No data available'}
 `;
         }
 
@@ -67,13 +67,13 @@ AI ANALYSIS SUMMARY
 
 DISBURSEMENT BY STATUS
 ----------------------
-${disbursementStats.disbursements_by_status ? Object.entries(disbursementStats.disbursements_by_status).map(([status, count]) => 
-    `• ${status.charAt(0).toUpperCase() + status.slice(1)}: ${count}`).join('\n') : 'No data available'}
+${disbursementStats.disbursements_by_status ? Object.entries(disbursementStats.disbursements_by_status).map(([status, count]) =>
+                `• ${status.charAt(0).toUpperCase() + status.slice(1)}: ${count}`).join('\n') : 'No data available'}
 
 TOP CATEGORIES
 --------------
-${disbursementStats.top_categories ? disbursementStats.top_categories.map(cat => 
-    `• ${cat.category}: ${cat.count} disbursements (₹${(cat.amount/1000).toFixed(0)}K)`).join('\n') : 'No data available'}
+${disbursementStats.top_categories ? disbursementStats.top_categories.map(cat =>
+                    `• ${cat.category}: ${cat.count} disbursements (₹${(cat.amount / 1000).toFixed(0)}K)`).join('\n') : 'No data available'}
 `;
         }
 
@@ -120,45 +120,45 @@ For queries, contact: support@civiclens.gov.in
                 api.request('/analytics/disbursement-analytics'),
                 api.request('/analytics/dashboard')
             ]);
-            
+
             // Extract issues array from response
             const issues = issuesResponse.items || issuesResponse || [];
-            
+
             setBudgetSummary(fundData);
             setDisbursementStats(disbursementData);
 
             // Generate reports from real data
             const today = new Date().toISOString().split('T')[0];
             const generatedReports = [
-                { 
-                    id: 'R-001', 
-                    name: 'Weekly System Audit', 
-                    type: 'audit', 
-                    date: today, 
+                {
+                    id: 'R-001',
+                    name: 'Weekly System Audit',
+                    type: 'audit',
+                    date: today,
                     format: 'PDF',
                     description: `${dashboardData.total_issues} total issues, ${dashboardData.resolution_rate}% resolution rate`
                 },
-                { 
-                    id: 'R-002', 
-                    name: 'AI Budget Analysis Report', 
-                    type: 'ai', 
-                    date: today, 
+                {
+                    id: 'R-002',
+                    name: 'AI Budget Analysis Report',
+                    type: 'ai',
+                    date: today,
                     format: 'PDF',
                     description: `₹${(fundData.total_allocated / 100000).toFixed(2)}L allocated, ${fundData.utilization_percentage}% utilized`
                 },
-                { 
-                    id: 'R-003', 
-                    name: 'Governance Compliance Report', 
-                    type: 'audit', 
-                    date: today, 
+                {
+                    id: 'R-003',
+                    name: 'Governance Compliance Report',
+                    type: 'audit',
+                    date: today,
                     format: 'PDF',
                     description: `Governance Rating: ${fundData.governance_rating}/100, Efficiency: ${fundData.efficiency_score}/100`
                 },
-                { 
-                    id: 'R-004', 
-                    name: 'Fund Disbursement Summary', 
-                    type: 'ai', 
-                    date: today, 
+                {
+                    id: 'R-004',
+                    name: 'Fund Disbursement Summary',
+                    type: 'ai',
+                    date: today,
                     format: 'PDF',
                     description: `${disbursementData.total_disbursements} disbursements, ₹${disbursementData.total_amount_disbursed.toLocaleString()} total`
                 },
@@ -290,9 +290,11 @@ For queries, contact: support@civiclens.gov.in
                     <tbody>
                         {reports.length > 0 ? reports.map((report) => (
                             <tr key={report.id}>
-                                <td style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                    <FileText size={18} color="var(--text-muted)" />
-                                    {report.name}
+                                <td>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                        <FileText size={18} color="var(--text-muted)" />
+                                        {report.name}
+                                    </div>
                                 </td>
                                 <td>
                                     <span className={`badge ${report.type === 'ai' ? 'medium' : report.type === 'audit' ? 'high' : 'low'}`}>
@@ -305,8 +307,8 @@ For queries, contact: support@civiclens.gov.in
                                 </td>
                                 <td style={{ color: 'var(--text-secondary)' }}>{report.date}</td>
                                 <td>
-                                    <button 
-                                        className="btn btn-secondary" 
+                                    <button
+                                        className="btn btn-secondary"
                                         style={{ padding: '0.5rem 1rem' }}
                                         onClick={() => downloadReport(report)}
                                     >
