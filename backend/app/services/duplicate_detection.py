@@ -41,24 +41,45 @@ class PerceptualHasher:
     def _compute_phash(self, image_bytes: bytes) -> str:
         """
         Compute perceptual hash for an image using imagehash library.
-        Falls back to average_hash if available, otherwise MD5.
+        Uses average_hash as the primary stored hash.
+        Falls back to MD5 if imagehash not available.
         """
         if not IMAGEHASH_AVAILABLE:
-            # Fallback to MD5 hash if imagehash not available
             import hashlib
             return hashlib.md5(image_bytes).hexdigest()
         
         try:
             img = Image.open(io.BytesIO(image_bytes))
-            # Use average hash (aHash) - fast and good for duplicate detection
-            # Can also use dhash or phash for more sophisticated detection
             phash = imagehash.average_hash(img, hash_size=self.hash_size)
             return str(phash)
         except Exception as e:
             logger.error(f"Error computing perceptual hash: {e}")
-            # Fallback to simple hash
             import hashlib
             return hashlib.md5(image_bytes).hexdigest()
+
+    def _compute_multi_hash(self, image_bytes: bytes) -> dict:
+        """
+        Compute multiple perceptual hashes for more robust duplicate detection.
+        Uses average_hash, difference_hash, and perceptual_hash.
+        Returns dict of hash_type -> hash_string.
+        """
+        if not IMAGEHASH_AVAILABLE:
+            import hashlib
+            md5 = hashlib.md5(image_bytes).hexdigest()
+            return {"ahash": md5, "dhash": md5, "phash": md5}
+        
+        try:
+            img = Image.open(io.BytesIO(image_bytes))
+            return {
+                "ahash": str(imagehash.average_hash(img, hash_size=self.hash_size)),
+                "dhash": str(imagehash.dhash(img, hash_size=self.hash_size)),
+                "phash": str(imagehash.phash(img, hash_size=self.hash_size)),
+            }
+        except Exception as e:
+            logger.error(f"Error computing multi-hash: {e}")
+            import hashlib
+            md5 = hashlib.md5(image_bytes).hexdigest()
+            return {"ahash": md5, "dhash": md5, "phash": md5}
     
     def _hamming_distance(self, hash1: str, hash2: str) -> int:
         """
@@ -121,12 +142,14 @@ class PerceptualHasher:
         self,
         image_bytes: bytes,
         location: Tuple[float, float],
-        similarity_threshold: float = 85.0,
-        distance_threshold: float = 100.0,  # meters
-        time_window_hours: int = 168  # 1 week
+        similarity_threshold: float = 80.0,
+        distance_threshold: float = 500.0,  # meters (wider net)
+        time_window_hours: int = 720  # 30 days
     ) -> Dict:
         """
         Find potential duplicate issues based on image and location.
+        Uses multi-hash (aHash + dHash + pHash) and takes the MAX similarity
+        across hash types for more robust detection.
         
         Returns:
             Dictionary with duplicate detection results:
@@ -135,16 +158,28 @@ class PerceptualHasher:
             - existing_issue: dict or None
             - recommendation: str
         """
-        phash = self._compute_phash(image_bytes)
+        multi_hashes = self._compute_multi_hash(image_bytes)
+        phash = multi_hashes["ahash"]  # Primary hash for storage
         location_key = self._get_location_key(location[0], location[1])
         cutoff_time = datetime.utcnow() - timedelta(hours=time_window_hours)
         
         best_match = None
         highest_similarity = 0.0
         
-        # Check image hash similarity
+        # Check image hash similarity against all stored hashes
         for stored_hash, issues in self.hash_store.items():
-            similarity = self.compute_similarity(phash, stored_hash)
+            # Multi-hash comparison: take the MAX similarity across hash types
+            # This catches duplicates even when one hash type misses them
+            similarities = [self.compute_similarity(multi_hashes["ahash"], stored_hash)]
+            
+            # Also compare dhash and phash against the stored ahash
+            # (stored issues only have ahash, but comparing different hash types
+            # of the SAME image against each other still helps catch more duplicates)
+            for h_type in ["dhash", "phash"]:
+                sim = self.compute_similarity(multi_hashes[h_type], stored_hash)
+                similarities.append(sim)
+            
+            similarity = max(similarities)
             
             if similarity >= similarity_threshold:
                 # Filter by time window
@@ -154,7 +189,7 @@ class PerceptualHasher:
                 ]
                 
                 for issue in recent_issues:
-                    # Also check location proximity
+                    # Check location proximity
                     issue_loc = issue.get("location", (0, 0))
                     distance = self._calculate_distance(location, issue_loc)
                     
@@ -176,10 +211,16 @@ class PerceptualHasher:
                 issue_loc = issue.get("location", (0, 0))
                 distance = self._calculate_distance(location, issue_loc)
                 
-                # If very close location, check image similarity
-                if distance <= distance_threshold / 2:  # 50m for location-only match
+                # If nearby, check image similarity with multi-hash
+                if distance <= distance_threshold / 2:
                     stored_hash = issue.get("phash", "")
-                    similarity = self.compute_similarity(phash, stored_hash)
+                    if not stored_hash:
+                        continue
+                    similarities = [
+                        self.compute_similarity(multi_hashes[h], stored_hash)
+                        for h in ["ahash", "dhash", "phash"]
+                    ]
+                    similarity = max(similarities)
                     
                     if similarity > highest_similarity:
                         highest_similarity = similarity

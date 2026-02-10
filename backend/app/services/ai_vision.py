@@ -251,23 +251,34 @@ async def validate_image_authenticity(image_data: bytes) -> Dict[str, Any]:
     return {"authentic": True, "reason": "Basic validation passed"}
 
 
-COMPARISON_PROMPT = """You are a civic infrastructure quality auditor. 
-You are given two images: a 'BEFORE' image showing a civic issue from the past and an 'AFTER' image showing the current state for verification.
-Perform a strict checklist-based audit to verify validation:
+COMPARISON_PROMPT = """You are a STRICT civic infrastructure quality auditor. You must be extremely rigorous.
+You are given two images: a 'BEFORE' image showing a civic issue and an 'AFTER' image showing the current state.
+Perform a strict checklist-based audit. You must REJECT partial or incomplete work.
 
-CHECKLIST:
-1. QUANTIFIABLE RESOLUTION: Is the specific defect (pothole, garbage, leak) completely gone?
+CRITICAL RULES:
+- "resolved" must be FALSE if the issue is only PARTIALLY fixed.
+- A pothole that is still visible, even if smaller, is NOT resolved.
+- Garbage that is partially cleared but still present is NOT resolved.
+- Any visible remnant of the original issue means NOT resolved.
+- If the after image shows work in progress but not fully complete, mark as NOT resolved.
+- Only mark "resolved": true when the defect is 100% completely gone with professional quality.
+
+CHECKLIST (ALL must pass for resolved=true):
+1. COMPLETE RESOLUTION: Is the specific defect (pothole, garbage, leak) 100% completely gone? NOT partially - COMPLETELY.
 2. VISUAL CONSISTENCY: Do the background landmarks (walls, trees, poles) match to confirm it's the exact same location?
-3. REPAIR QUALITY: Is the repair workmanship professional (e.g., level asphalt patch, completely cleared area)?
-4. SAFETY CHECK: Are there any leftover debris or new hazards?
+3. REPAIR QUALITY: Is the repair workmanship professional (e.g., level asphalt patch, completely cleared area)? Score below 7 = not good enough.
+4. SAFETY CHECK: Are there any leftover debris, hazards, or remnants of the original issue?
 
 Return a JSON response with:
-1. "resolved": Boolean - true ONLY if all logic passes.
-2. "resolution_confidence": Float 0.0-1.0.
-3. "technical_assessment": Detailed explanation referencing the checklist points.
-4. "quality_score": Integer 1-10 (10 being perfect repair).
+1. "resolved": Boolean - true ONLY if defect is 100% gone AND quality_score >= 7. Be strict.
+2. "resolution_confidence": Float 0.0-1.0. Below 0.7 means uncertain, should not mark resolved.
+3. "technical_assessment": Detailed explanation referencing each checklist point. Explain WHY it passes or fails.
+4. "quality_score": Integer 1-10 (10 being perfect). Partial fix = max 4. Mostly done but not complete = max 6.
 5. "visual_consistency": Boolean - true if location matches.
 6. "checklist_results": Object with boolean status for "same_location", "issue_gone", "good_quality", "safe".
+7. "completion_percentage": Integer 0-100 estimating how much of the issue has been resolved.
+
+IMPORTANT: When in doubt, mark resolved as FALSE. It is better to require re-submission than to approve incomplete work.
 
 Respond ONLY with valid JSON."""
 
@@ -430,36 +441,40 @@ def _enhanced_resolution_fallback(before_image_base64: str, after_image_base64: 
             }
         }
     
-    # If images are very different, assume potential resolution
+    # If images are very different - cannot auto-approve, require AI or manual review
     elif size_diff_percent > 30:
         return {
-            "resolved": True,
-            "resolution_confidence": 0.6,
-            "technical_assessment": f"Images show significant differences ({size_diff_percent:.1f}% size variation). This suggests the area has been modified, potentially indicating issue resolution. Manual verification recommended.",
-            "quality_score": 7,
+            "resolved": False,
+            "resolution_confidence": 0.3,
+            "technical_assessment": f"AI verification unavailable. Images show significant differences ({size_diff_percent:.1f}% size variation) but cannot confirm complete resolution without AI analysis. Manual verification by supervisor required.",
+            "quality_score": 0,
             "visual_consistency": False,
+            "completion_percentage": 0,
             "checklist_results": {
                 "same_location": False,
-                "issue_gone": True,
-                "good_quality": True,
-                "safe": True
-            }
+                "issue_gone": False,
+                "good_quality": False,
+                "safe": False
+            },
+            "requires_manual_review": True
         }
     
-    # Default case - moderate changes
+    # Default case - moderate changes, still cannot auto-approve
     else:
         return {
-            "resolved": True,
-            "resolution_confidence": 0.5,
-            "technical_assessment": f"Images show moderate differences ({size_diff_percent:.1f}% size variation). Changes detected that may indicate issue resolution. Recommend manual verification by supervisor.",
-            "quality_score": 6,
-            "visual_consistency": True,
+            "resolved": False,
+            "resolution_confidence": 0.3,
+            "technical_assessment": f"AI verification unavailable. Images show moderate differences ({size_diff_percent:.1f}% size variation). Cannot verify resolution quality without AI analysis. Manual verification by supervisor required.",
+            "quality_score": 0,
+            "visual_consistency": False,
+            "completion_percentage": 0,
             "checklist_results": {
-                "same_location": True,
-                "issue_gone": True,
-                "good_quality": True,
-                "safe": True
-            }
+                "same_location": False,
+                "issue_gone": False,
+                "good_quality": False,
+                "safe": False
+            },
+            "requires_manual_review": True
         }
 
 

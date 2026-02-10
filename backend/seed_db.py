@@ -19,64 +19,91 @@ async def seed_data():
         await conn.run_sync(Base.metadata.create_all)
 
     async with async_session_maker() as db:
-        print("🏙️ Parsing Municipal KML for Wards...")
-        kml_path = "app/data/mumbai_wards.kml"
+        print("🏙️ Parsing Municipal KMLs for Wards...")
+        import os
         import xml.etree.ElementTree as ET
         
+        data_dir = "app/data"
+        kml_files = [f for f in os.listdir(data_dir) if f.endswith('.kml')]
+        
         wards = []
-        try:
-            tree = ET.parse(kml_path)
-            root = tree.getroot()
-            ns = {'kml': 'http://www.opengis.net/kml/2.2'}
+        for kml_file in kml_files:
+            kml_path = os.path.join(data_dir, kml_file)
+            print(f"   📄 Processing {kml_file}...")
             
-            for placemark in root.findall('.//kml:Placemark', ns):
-                name_node = placemark.find('kml:name', ns)
-                if name_node is None: continue
-                ward_name = name_node.text.strip()
+            city = "Navi Mumbai" if "navi_mumbai" in kml_file else "Mumbai"
+            default_zone = "Navi Mumbai" if city == "Navi Mumbai" else "Mumbai Suburban"
+            
+            try:
+                tree = ET.parse(kml_path)
+                root = tree.getroot()
+                ns = {'kml': 'http://www.opengis.net/kml/2.2'}
                 
-                # Extract OBJECTID as ward number
-                obj_id = "0"
-                schema_data = placemark.find('.//kml:SchemaData', ns)
-                if schema_data is not None:
-                    for simple_data in schema_data.findall('kml:SimpleData', ns):
-                        if simple_data.get('name') == 'OBJECTID':
-                            obj_id = simple_data.text.strip()
-                
-                ward_code = f"W{int(obj_id):03d}"
-                
-                # Check if already added (KML sometimes has duplicates)
-                if any(w.code == ward_code for w in wards): continue
+                counter = 0
+                for placemark in root.findall('.//kml:Placemark', ns):
+                    # Try to find name in standard location
+                    name_node = placemark.find('kml:name', ns)
+                    ward_name = None
+                    obj_id = str(counter)
+                    
+                    if name_node is not None and name_node.text:
+                        ward_name = name_node.text.strip()
+                    
+                    # Extract OBJECTID or similar as ward number
+                    schema_data = placemark.find('.//kml:SchemaData', ns)
+                    if schema_data is not None:
+                        for simple_data in schema_data.findall('kml:SimpleData', ns):
+                            if simple_data.get('name') in ['objectid', 'OBJECTID', 'id', 'ID']:
+                                obj_id = simple_data.text.strip()
+                            if not ward_name and simple_data.get('name') in ['ward_lgd_name', 'NAME', 'WARD_NAME', 'ward_name']:
+                                ward_name = simple_data.text.strip()
 
-                ward = Ward(
-                    id=str(uuid.uuid4()),
-                    code=ward_code,
-                    name=ward_name,
-                    zone="Mumbai Central" if int(obj_id) < 10 else "Mumbai Suburban",
-                    city="Mumbai",
-                    state="Maharashtra",
-                    population=random.randint(200000, 800000),
-                    area_sq_km=random.uniform(10.0, 40.0),
-                    current_risk_score=random.uniform(20.0, 75.0),
-                    total_issues=random.randint(50, 200),
-                    pending_issues=random.randint(10, 40),
-                    resolved_issues=random.randint(100, 500),
-                    critical_issues=random.randint(5, 20),
-                    predictions={
-                        "monsoon_risk": random.randint(30, 95),
-                        "infrastructure_degradation": random.randint(20, 80),
-                        "predicted_issues_next_month": random.randint(15, 60)
-                    }
-                )
-                db.add(ward)
-                wards.append(ward)
-                print(f"   + Prepared Ward {ward.name} ({ward.code})")
-        except Exception as e:
-            print(f"❌ KML Parse Error: {e}")
-            # Fallback to some basic data if KML fails
-            return
+                    if not ward_name:
+                        ward_name = f"Ward-{obj_id}"
+                        
+                    if city == "Navi Mumbai":
+                        display_name = f"Navi Mumbai - {ward_name}"
+                    else:
+                        display_name = ward_name
+                    
+                    # Ensure unique ward code
+                    city_prefix = "NM" if city == "Navi Mumbai" else "M"
+                    ward_code = f"{city_prefix}{int(obj_id):03d}_{counter}"
+                    
+                    # Check if already added
+                    if any(w.code == ward_code for w in wards): 
+                        counter += 1
+                        ward_code = f"{city_prefix}{int(obj_id):03d}_{counter}"
+
+                    ward = Ward(
+                        id=str(uuid.uuid4()),
+                        code=ward_code,
+                        name=display_name,
+                        zone=default_zone,
+                        city=city,
+                        state="Maharashtra",
+                        population=random.randint(200000, 800000),
+                        area_sq_km=random.uniform(10.0, 40.0),
+                        current_risk_score=random.uniform(20.0, 75.0),
+                        total_issues=random.randint(50, 200),
+                        pending_issues=random.randint(10, 40),
+                        resolved_issues=random.randint(100, 500),
+                        critical_issues=random.randint(5, 20),
+                        predictions={
+                            "monsoon_risk": random.randint(30, 95),
+                            "infrastructure_degradation": random.randint(20, 80),
+                            "predicted_issues_next_month": random.randint(15, 60)
+                        }
+                    )
+                    db.add(ward)
+                    wards.append(ward)
+                    counter += 1
+                print(f"   ✅ Loaded {counter} wards from {kml_file}")
+            except Exception as e:
+                print(f"❌ KML Parse Error for {kml_file}: {e}")
 
         await db.commit()
-        print(f"✅ Successfully Seeded {len(wards)} Wards from KML")
+        print(f"✅ Successfully Seeded {len(wards)} Total Wards from all KMLs")
 
         print("👥 Seeding Users (Engineers and Surveyors)...")
         # 1. Global Surveyor

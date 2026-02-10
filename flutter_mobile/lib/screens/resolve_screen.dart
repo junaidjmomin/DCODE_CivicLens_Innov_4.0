@@ -9,6 +9,7 @@ import '../config/api_config.dart';
 import '../config/theme.dart';
 import '../models/models.dart';
 import '../providers/issue_provider.dart';
+import '../providers/auth_provider.dart';
 import '../widgets/glass_card.dart';
 
 class ResolveScreen extends StatefulWidget {
@@ -218,13 +219,92 @@ class _ResolveScreenState extends State<ResolveScreen> {
       final claimId = widget.issue.trackingId;
 
       // 1. Submit resolution
-      await issueProvider.resolveIssue(
+      final result = await issueProvider.resolveIssue(
         claimId: claimId,
         imagePath: _proofImage!.path,
         notes: _descriptionController.text,
       );
 
-      // 2. Upload bill if provided
+      // Check if AI verification passed
+      final status = result?['status'] ?? 'failed';
+      if (status == 'rejected' || status == 'failed') {
+        // Resolution was rejected - show reasons to user
+        final reasons = (result?['rejection_reasons'] as List<dynamic>?)
+            ?.map((r) => r.toString())
+            .toList() ?? ['Verification failed'];
+        final recommendations = (result?['recommendations'] as List<dynamic>?)
+            ?.map((r) => r.toString())
+            .toList() ?? [];
+        
+        if (mounted) {
+          setState(() {
+            _stage = 'details';
+          });
+          
+          // Show rejection dialog
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: AppColors.card,
+              title: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('Verification Failed', style: TextStyle(fontSize: 18))),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('The AI could not verify complete resolution:', 
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                    const SizedBox(height: 12),
+                    ...reasons.map((r) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.close, color: Colors.red, size: 16),
+                          const SizedBox(width: 6),
+                          Expanded(child: Text(r, style: const TextStyle(fontSize: 13))),
+                        ],
+                      ),
+                    )),
+                    if (recommendations.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      const Text('What to do:', 
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      ...recommendations.map((r) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.lightbulb_outline, color: Colors.amber, size: 16),
+                            const SizedBox(width: 6),
+                            Expanded(child: Text(r, style: const TextStyle(fontSize: 12))),
+                          ],
+                        ),
+                      )),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('OK, I\'ll resubmit'),
+                ),
+              ],
+            ),
+          );
+        }
+        return;
+      }
+
+      // 2. Upload bill if provided (only on success)
       if (_billFile != null) {
         final amount = double.tryParse(_billAmountController.text);
         final result = await issueProvider.uploadBill(
@@ -246,10 +326,14 @@ class _ResolveScreenState extends State<ResolveScreen> {
       }
 
       if (mounted) {
+        // Reload the task list before going back
+        await context.read<IssueProvider>().loadWardIssues(
+          context.read<AuthProvider>().selectedWard?.id ?? '',
+        );
         setState(() => _stage = 'resolved');
         await Future.delayed(const Duration(seconds: 2));
         if (mounted) {
-          Navigator.of(context).pop();
+          Navigator.of(context).pop(true); // Return true to indicate task was completed
         }
       }
     } catch (e) {

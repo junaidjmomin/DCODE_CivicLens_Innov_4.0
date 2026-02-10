@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.fund import Fund, FundStatus
 from app.models.issue import Issue
+from app.models.budget import Budget, FundDisbursement
 
 router = APIRouter()
 
@@ -154,20 +155,72 @@ async def upload_bill(
     )
     fund.status = "audit_pending"
     
-    # Auto-release funds on blockchain when a bill is uploaded
+    # === Deduct from department budget ===
+    budget_deducted = False
+    matched_budget = None
+    department = _get_department_for_bill(audit_data.get("issue_type") or issue.issue_type)
+    current_year = str(datetime.now().year)
+    
+    # Find matching budget for department
+    budget_result = await db.execute(
+        select(Budget).where(
+            Budget.department == department,
+            Budget.fiscal_year == current_year
+        ).order_by(Budget.available_amount.desc())
+    )
+    matched_budget = budget_result.scalars().first()
+    
+    if matched_budget and total_amount and total_amount > 0:
+        if matched_budget.available_amount >= total_amount:
+            matched_budget.spent_amount = (matched_budget.spent_amount or 0) + total_amount
+            matched_budget.available_amount = (matched_budget.available_amount or 0) - total_amount
+            budget_deducted = True
+            print(f"💰 Budget deducted: ₹{total_amount} from {department} | Remaining: ₹{matched_budget.available_amount}")
+        else:
+            print(f"⚠️ Insufficient budget for {department}: need ₹{total_amount}, available ₹{matched_budget.available_amount}")
+    
+    # === Create FundDisbursement record ===
+    disbursement = None
+    if matched_budget and total_amount and total_amount > 0:
+        import uuid as _uuid
+        disbursement = FundDisbursement(
+            id=str(_uuid.uuid4()),
+            issue_id=issue.id,
+            budget_id=matched_budget.id,
+            amount=total_amount,
+            disbursement_type="automatic",
+            status="disbursed" if budget_deducted else "pending",
+            ai_cost_estimate=audit_data,
+            cost_breakdown={
+                "total_amount": audit_data.get("total_amount", 0),
+                "tax_amount": audit_data.get("tax_amount", 0),
+                "base_amount": (audit_data.get("total_amount", 0) or 0) - (audit_data.get("tax_amount", 0) or 0),
+            },
+            notes=f"Auto-disbursed from {department} budget. Contractor: {audit_data.get('contractor_name', 'Unknown')}. GST: {audit_data.get('gst_number', 'N/A')}",
+            disbursed_at=datetime.utcnow() if budget_deducted else None,
+        )
+        db.add(disbursement)
+    
+    # === Record on blockchain with full bill metadata ===
     release_tx = None
     if total_amount and total_amount > 0:
         from app.services.blockchain_service import release_funds
         release_result = await release_funds(
             fund_reference=fund.fund_reference,
             amount=total_amount,
-            verification_image=bill_image_url
+            verification_image=bill_image_url,
+            bill_metadata=audit_data  # Pass full extracted bill data for on-chain record
         )
         release_tx = release_result.get("tx_hash")
         fund.release_tx_hash = release_tx
         fund.released_amount = total_amount
         fund.status = "released"
         fund.released_at = datetime.utcnow()
+        
+        # Link blockchain tx to disbursement
+        if disbursement:
+            disbursement.transaction_hash = release_tx
+            disbursement.status = "disbursed"
 
     await db.commit()
     await db.refresh(fund)
@@ -206,7 +259,16 @@ async def upload_bill(
         "bill_image_url": bill_image_url,
         "release_tx_hash": release_tx,
         "released_amount": fund.released_amount,
-        "message": "Bill uploaded, AI-audited, and funds released" if release_tx else "Bill uploaded and AI-audited successfully"
+        "budget_deducted": budget_deducted,
+        "department": department,
+        "remaining_budget": matched_budget.available_amount if matched_budget else None,
+        "disbursement_id": disbursement.id if disbursement else None,
+        "message": (
+            f"Bill uploaded, AI-audited, ₹{total_amount} deducted from {department} budget, and recorded on blockchain"
+            if release_tx and budget_deducted
+            else "Bill uploaded, AI-audited, and funds released" if release_tx
+            else "Bill uploaded and AI-audited successfully"
+        )
     }
 
 
@@ -263,3 +325,20 @@ async def approve_fund(
         "released_amount": fund.released_amount,
         "tx_hash": fund.release_tx_hash
     }
+
+
+def _get_department_for_bill(issue_type: str) -> str:
+    """Map issue type to budget department name (must match seed_db departments)."""
+    department_map = {
+        "pothole": "PWD",
+        "road_damage": "PWD",
+        "open_manhole": "PWD",
+        "drainage_block": "Drainage",
+        "water_leakage": "Water",
+        "broken_streetlight": "Electrical",
+        "garbage_overflow": "Sanitation",
+        "illegal_construction": "PWD",
+        "encroachment": "PWD",
+        "other": "PWD",
+    }
+    return department_map.get((issue_type or "other").lower(), "PWD")

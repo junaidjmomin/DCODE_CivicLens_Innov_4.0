@@ -48,7 +48,7 @@ async def create_all_tables():
                 WHERE table_schema = 'public'
                 ORDER BY table_name;
             """))
-            tables = await result.fetchall()
+            tables = result.fetchall()
             
             print(f"\n📋 Created tables ({len(tables)}):")
             for table in tables:

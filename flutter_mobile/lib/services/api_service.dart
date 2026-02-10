@@ -278,6 +278,24 @@ class ApiService {
       if (response.statusCode == 200 || response.statusCode == 201) {
         return jsonDecode(response.body);
       }
+      
+      // Handle duplicate detection (409 Conflict)
+      if (response.statusCode == 409) {
+        try {
+          final body = jsonDecode(response.body);
+          final detail = body['detail'];
+          if (detail is Map) {
+            return {
+              'error': 'duplicate_detected',
+              'message': detail['message'] ?? 'Duplicate issue detected',
+              'existing_tracking_id': detail['existing_tracking_id'],
+              'similarity': detail['similarity'],
+            };
+          }
+        } catch (_) {}
+        return {'error': 'duplicate_detected', 'message': 'This issue has already been reported.'};
+      }
+      
       return null;
     } catch (e) {
       debugPrint('Submit issue error: $e');

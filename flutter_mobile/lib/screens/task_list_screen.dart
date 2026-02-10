@@ -63,11 +63,13 @@ class _TaskListScreenState extends State<TaskListScreen>
                  taskStatus == 'ai_verified' || 
                  taskStatus == 'under_review';
         case 'in_progress':
-          return taskStatus == 'in_progress' || taskStatus == 'work_completed';
+          return taskStatus == 'in_progress';
         case 'completed':
-          return taskStatus == 'resolved' || 
+          return taskStatus == 'work_completed' ||
+                 taskStatus == 'resolved' || 
                  taskStatus == 'verified' || 
-                 taskStatus == 'verified_resolved';
+                 taskStatus == 'verified_resolved' ||
+                 taskStatus == 'closed';
         default:
           return true;
       }
@@ -309,12 +311,18 @@ class _TaskListScreenState extends State<TaskListScreen>
             padding: const EdgeInsets.only(bottom: 12),
             child: _TaskCard(
               task: task,
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ResolveScreen(issue: task),
-                ),
-              ),
+              onTap: () async {
+                final result = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ResolveScreen(issue: task),
+                  ),
+                );
+                // Reload tasks if the issue was resolved
+                if (result == true) {
+                  _loadTasks();
+                }
+              },
             ).animate().fadeIn(delay: Duration(milliseconds: 100 + (index * 50))).moveX(begin: 50, end: 0),
           );
         },

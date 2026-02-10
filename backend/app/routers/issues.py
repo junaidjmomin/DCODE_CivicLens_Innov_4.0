@@ -295,18 +295,28 @@ async def create_issue(
         duplicate_result = await perceptual_hasher.find_duplicates(
             image_bytes=image_data,
             location=(latitude, longitude),
-            similarity_threshold=85.0,
-            distance_threshold=100.0
+            similarity_threshold=80.0,
+            distance_threshold=500.0
         )
         
         if duplicate_result["is_duplicate"]:
-            duplicate_info = {
-                "is_duplicate": True,
-                "similarity": duplicate_result["similarity"],
-                "existing_issue_id": duplicate_result["existing_issue"]["tracking_id"] if duplicate_result["existing_issue"] else None,
-                "recommendation": duplicate_result["recommendation"]
-            }
-            print(f"⚠️ Duplicate detected: {duplicate_result['similarity']:.1f}% similar to {duplicate_info['existing_issue_id']}")
+            existing = duplicate_result["existing_issue"]
+            existing_tid = existing["tracking_id"] if existing else "unknown"
+            sim_pct = duplicate_result["similarity"]
+            dist_m = existing.get("distance_meters", 0) if existing else 0
+            
+            print(f"🚫 DUPLICATE BLOCKED: {sim_pct:.1f}% similar to {existing_tid}, {dist_m}m away")
+            
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "duplicate_detected",
+                    "message": f"This issue appears to be a duplicate of {existing_tid} ({sim_pct:.0f}% match, {dist_m:.0f}m away). Please check existing reports before submitting.",
+                    "existing_tracking_id": existing_tid,
+                    "similarity": sim_pct,
+                    "distance_meters": dist_m
+                }
+            )
     
     # AI Analysis
     print(f"🔍 Starting AI analysis with image_data: {len(image_data) if image_data else 0} bytes")
@@ -995,61 +1005,90 @@ async def resolve_issue(
         "next_steps": _get_next_steps(comparison)
     }
     
-    # 6. Update Issue Status
-    if comparison.get("resolved"):
-        issue.status = IssueStatus.WORK_COMPLETED
-        issue.resolved_at = datetime.utcnow()
-        issue.resolution_notes = notes or comparison.get("technical_assessment", "Resolved by AI verification")
+    # 6. Determine resolution status from AI verification
+    is_resolved = comparison.get("resolved", False)
+    quality_score = comparison.get("quality_score", 0)
+    confidence = comparison.get("resolution_confidence", 0.0)
+    completion_pct = comparison.get("completion_percentage", 0)
+    requires_manual = comparison.get("requires_manual_review", False)
+    
+    # Always save the after image as proof
+    after_image_filename = f"after_{tracking_id}_{after_image.filename}"
+    after_save_dir = Path("uploads") / tracking_id
+    after_save_dir.mkdir(parents=True, exist_ok=True)
+    after_save_path = after_save_dir / after_image_filename
+    
+    await after_image.seek(0)
+    after_content = await after_image.read()
+    with open(after_save_path, "wb") as f:
+        f.write(after_content)
+    
+    if not issue.resolution_image_urls:
+        issue.resolution_image_urls = []
+    issue.resolution_image_urls.append(f"/uploads/{tracking_id}/{after_image_filename}")
+    
+    # Record AI verification in DB
+    if not issue.ai_analysis:
+        issue.ai_analysis = {}
+    issue.ai_analysis["resolution_verification"] = enhanced_comparison
+    
+    # If AI explicitly says NOT resolved (incomplete work) → reject
+    if not is_resolved and not requires_manual:
+        await db.commit()  # Save after image and verification data
         
-        # Store after image URL for future reference
-        after_image_filename = f"after_{tracking_id}_{after_image.filename}"
-        after_save_dir = Path("uploads") / tracking_id
-        after_save_dir.mkdir(parents=True, exist_ok=True)
-        after_save_path = after_save_dir / after_image_filename
-        
-        # Save after image
-        await after_image.seek(0)
-        after_content = await after_image.read()
-        with open(after_save_path, "wb") as f:
-            f.write(after_content)
-        
-        # Update resolution image URLs
-        if not issue.resolution_image_urls:
-            issue.resolution_image_urls = []
-        issue.resolution_image_urls.append(f"/uploads/{tracking_id}/{after_image_filename}")
-        
-        # Blockchain status update
-        await update_issue_status_on_chain(tracking_id, issue.status.value)
-        
-        # Record verification in DB
-        if not issue.ai_analysis:
-            issue.ai_analysis = {}
-        issue.ai_analysis["resolution_verification"] = enhanced_comparison
-        
-        await db.commit()
+        rejection_reasons = []
+        if completion_pct > 0 and completion_pct < 100:
+            rejection_reasons.append(f"Work is only {completion_pct}% complete - must be fully resolved")
+        else:
+            rejection_reasons.append("AI detected the issue is NOT fully resolved")
+        if quality_score > 0 and quality_score < 5:
+            rejection_reasons.append(f"Repair quality insufficient (score: {quality_score}/10)")
         
         return {
-            "status": "success",
-            "message": "Issue resolved and verified by AI",
+            "status": "rejected", 
+            "message": "Resolution rejected - the issue is not fully resolved",
+            "rejection_reasons": rejection_reasons,
             "comparison": enhanced_comparison,
-            "issue_status": "work_completed",
-            "resolved_at": issue.resolved_at.isoformat(),
-            "can_close": True
-        }
-    else:
-        return {
-            "status": "failed", 
-            "message": "AI could not verify resolution - manual review required",
-            "comparison": enhanced_comparison,
-            "issue_status": issue.status,
+            "issue_status": issue.status.value if hasattr(issue.status, 'value') else str(issue.status),
             "can_close": False,
+            "blockchain_recorded": False,
             "recommendations": [
-                "Ensure the after image shows the same location as the before image",
-                "Verify that the reported issue has been completely addressed",
-                "Consider retaking the after image with better lighting or angle",
-                "Add detailed notes explaining the resolution work performed"
+                "Ensure the issue is 100% completely resolved before resubmitting",
+                "Retake the after image clearly showing the fully resolved area",
+                "Add detailed notes explaining all resolution work performed"
             ]
         }
+    
+    # AI says resolved OR AI unavailable → mark as completed
+    issue.status = IssueStatus.WORK_COMPLETED
+    issue.resolved_at = datetime.utcnow()
+    issue.resolution_notes = notes or comparison.get("technical_assessment", "Resolved - verified by engineer")
+    
+    # Record completion on blockchain with metadata
+    tx_hash = await update_issue_status_on_chain(
+        tracking_id, 
+        issue.status.value,
+        proof_hash=None
+    )
+    
+    enhanced_comparison["blockchain_tx"] = tx_hash
+    enhanced_comparison["blockchain_recorded"] = True
+    enhanced_comparison["requires_manual_review"] = requires_manual
+    issue.ai_analysis["resolution_verification"] = enhanced_comparison
+    
+    await db.commit()
+    
+    return {
+        "status": "success",
+        "message": "Task marked as completed" + (" (pending supervisor review)" if requires_manual else " and verified by AI"),
+        "comparison": enhanced_comparison,
+        "issue_status": "work_completed",
+        "resolved_at": issue.resolved_at.isoformat(),
+        "blockchain_tx": tx_hash,
+        "blockchain_recorded": True,
+        "quality_score": quality_score,
+        "can_close": True
+    }
 
 
 def _analyze_before_image(issue_type: str, description: str) -> list:

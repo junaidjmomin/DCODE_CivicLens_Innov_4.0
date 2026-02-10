@@ -103,6 +103,64 @@ class _AnalysisScreenState extends State<AnalysisScreen>
       );
 
       if (mounted) {
+        // Check if duplicate was detected
+        if (result != null && result['error'] == 'duplicate_detected') {
+          setState(() => _stage = 'results');
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: AppColors.card,
+              title: const Row(
+                children: [
+                  Icon(Icons.content_copy_rounded, color: Colors.orange, size: 28),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('Duplicate Issue', style: TextStyle(fontSize: 18))),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    result['message'] ?? 'This issue has already been reported.',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  if (result['existing_tracking_id'] != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.tag, color: AppColors.primary, size: 18),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Existing: ${result['existing_tracking_id']}',
+                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  },
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+        
         setState(() {
           _stage = 'submitted';
           _submissionResult = result;
