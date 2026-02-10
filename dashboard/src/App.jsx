@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, NavLink } from 'react-router-dom';
-import { LayoutDashboard, MapPin, BarChart3, Wallet, FileText, Settings, Bell, Sparkles } from 'lucide-react';
+import { LayoutDashboard, MapPin, BarChart3, Wallet, FileText, Settings, Bell, Sparkles, Globe } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import IssueMap from './pages/IssueMap';
 import Analytics from './pages/Analytics';
@@ -53,6 +53,10 @@ function App() {
                                 <Settings size={20} />
                                 Settings
                             </NavLink>
+                            <a href="http://localhost:3001" className="nav-link" target="_blank" rel="noopener noreferrer">
+                                <Globe size={20} />
+                                Visit Website
+                            </a>
                         </div>
                     </nav>
                 </aside>
