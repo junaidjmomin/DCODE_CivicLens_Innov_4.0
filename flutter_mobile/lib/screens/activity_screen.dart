@@ -21,7 +21,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
   @override
   void initState() {
     super.initState();
-    _loadActivity();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadActivity();
+    });
   }
 
   Future<void> _loadActivity() async {

@@ -190,6 +190,8 @@ async def analyze_issue_image(
             "recommended_department": result.get("recommended_department", "Public Works"),
             "department": result.get("recommended_department", "Public Works"),
             "safety_risk": result.get("safety_risk", False),
+            "recommendations": result.get("recommendations", []),
+            "authenticity_score": result.get("authenticity_score", 0.0),
             "raw_analysis": result
         }
     except Exception as e:
@@ -315,7 +317,6 @@ async def create_issue(
     # Compute Perceptual Hash for storage and duplication detection
     phash = None
     if image_data:
-        from app.services.duplicate_detection import perceptual_hasher
         phash = perceptual_hasher._compute_phash(image_data)
     
     print(f"🤖 AI Analysis Result: {ai_result}")  # Debug logging
@@ -327,52 +328,45 @@ async def create_issue(
         
     ai_detected = ai_result.get("detected_type", "other").lower()
     
-    # Priority: User selection > AI detection > Fuzzy mapping > Default
-    if issue_type and issue_type != "other":
-        # User explicitly selected a type - trust it
-        detected_type = issue_type
-        print(f"✅ Using user-selected type: {detected_type}")
-    else:
-        # Use AI detection or apply fuzzy mapping
-        detected_type = ai_detected
-        print(f"🤖 Using AI detection: {detected_type}")
-    
-    print(f"🔍 Detection summary: AI={ai_detected}, User={issue_type}, Selected={detected_type}")  # Debug logging
-    
-    # Enhanced Fuzzy mapping on detected type, description, AND title
+    # Build search text from AI analysis, user description, and title
     search_text = (
-        detected_type + " " + 
         (ai_result.get("description", "") or "") + " " + 
         (description or "") + " " + 
         (title or "")
     ).lower()
     
-    print(f"🔎 Search text for fuzzy mapping: {search_text[:100]}...")  # Debug logging
+    print(f"🔍 Detection summary: AI={ai_detected}, User={issue_type}, Search Text: {search_text[:100]}...")
     
-    original_type = detected_type
+    # ALWAYS apply fuzzy mapping on content first (description/title/AI analysis)
+    fuzzy_detected = None
     if any(k in search_text for k in ["garbage", "trash", "waste", "debris", "refuse", "dump", "litter", "rubbish"]):
-        detected_type = "garbage_overflow"
+        fuzzy_detected = "garbage_overflow"
     elif any(k in search_text for k in ["pothole", "crater", "hole in road", "road hole", "pit"]):
-        detected_type = "pothole"
+        fuzzy_detected = "pothole"
     elif any(k in search_text for k in ["manhole", "drain cover", "sewer", "open drain"]):
-        detected_type = "open_manhole"
+        fuzzy_detected = "open_manhole"
     elif any(k in search_text for k in ["light", "lamp", "street illumination", "streetlight", "bulb"]):
-        detected_type = "broken_streetlight"
+        fuzzy_detected = "broken_streetlight"
     elif any(k in search_text for k in ["water", "leak", "pipe", "burst", "flooding"]):
-        detected_type = "water_leakage"
+        fuzzy_detected = "water_leakage"
     elif any(k in search_text for k in ["road", "pavement", "asphalt", "cracks", "surface"]):
-        detected_type = "road_damage"
+        fuzzy_detected = "road_damage"
     elif any(k in search_text for k in ["drain", "sewage", "clog", "block", "overflow"]):
-        detected_type = "drainage_block"
+        fuzzy_detected = "drainage_block"
     
-    if original_type != detected_type:
-        print(f"🎯 Fuzzy mapping applied: {original_type} → {detected_type}")  # Debug logging
-    elif any(k in search_text for k in ["water", "leak", "pipe", "burst"]):
-        detected_type = "water_leakage"
-    elif any(k in search_text for k in ["road", "pavement", "asphalt", "cracks"]):
-        detected_type = "road_damage"
-    elif any(k in search_text for k in ["drain", "sewage", "clog"]):
-        detected_type = "drainage_block"
+    # Priority: fuzzy_detected from content > AI detection > User selection > Default
+    if fuzzy_detected:
+        detected_type = fuzzy_detected
+        print(f"🎯 Content fuzzy mapping: {fuzzy_detected}")
+    elif ai_detected and ai_detected != "other":
+        detected_type = ai_detected
+        print(f"🤖 Using AI detection: {ai_detected}")
+    elif issue_type and issue_type != "other":
+        detected_type = issue_type
+        print(f"✅ Using user-selected type: {issue_type}")
+    else:
+        detected_type = "other"
+        print(f"⚠️ Using default type: other")
     
     print(f"DEBUG: AI Detected: {ai_detected}, Final Type: {detected_type}")
     
@@ -498,8 +492,12 @@ async def create_issue(
         }
     }
     
-    # Determine department based on issue type
-    department = _get_department_for_issue_type(issue_type_enum.value)
+    # Determine department - prefer AI recommendation over static mapping
+    ai_department = ai_result.get("recommended_department")
+    if ai_department and ai_department not in ("General", "General Administration", "Public Works", ""):
+        department = ai_department
+    else:
+        department = _get_department_for_issue_type(issue_type_enum.value)
     
     issue = Issue(
         tracking_id=tracking_id,
@@ -651,7 +649,8 @@ async def list_issues(
     total = total_result.scalar()
     
     # Apply pagination
-    query = query.order_by(Issue.risk_score.desc(), Issue.created_at.desc())
+    # Order by created_at first to show newest issues, then by risk score for same timestamp
+    query = query.order_by(Issue.created_at.desc(), Issue.risk_score.desc())
     query = query.offset((page - 1) * per_page).limit(per_page)
     
     result = await db.execute(query)
@@ -689,6 +688,125 @@ async def list_issues(
         per_page=per_page,
         total_pages=total_pages
     )
+
+
+# NOTE: These /my/* routes MUST be defined BEFORE /{tracking_id} to avoid route conflicts
+@router.get("/my/reports", response_model=IssueListResponse)
+async def get_my_reports(
+    page: int = 1,
+    per_page: int = 20,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get issues reported by current user."""
+    query = select(Issue).where(Issue.reporter_id == current_user["id"])
+    
+    # Get total count
+    count_query = select(func.count(Issue.id)).where(Issue.reporter_id == current_user["id"])
+    total_result = await db.execute(count_query)
+    total = total_result.scalar()
+    
+    # Apply pagination
+    query = query.order_by(Issue.created_at.desc())
+    query = query.offset((page - 1) * per_page).limit(per_page)
+    
+    result = await db.execute(query)
+    issues = result.scalars().all()
+    
+    total_pages = (total + per_page - 1) // per_page
+    
+    return IssueListResponse(
+        items=[
+            IssueResponse(
+                id=str(issue.id),
+                tracking_id=issue.tracking_id,
+                title=issue.title,
+                description=issue.description,
+                issue_type=issue.issue_type,
+                status=issue.status,
+                priority=issue.priority,
+                latitude=issue.latitude,
+                longitude=issue.longitude,
+                address=issue.address,
+                risk_score=issue.risk_score,
+                ai_analysis=issue.ai_analysis,
+                image_urls=issue.image_urls,
+                ipfs_hash=issue.ipfs_hash,
+                blockchain_tx_create=issue.blockchain_tx_create,
+                reporter_id=str(issue.reporter_id),
+                created_at=issue.created_at,
+                updated_at=issue.updated_at
+            )
+            for issue in issues
+        ],
+        total=total,
+        page=page,
+        per_page=per_page,
+        total_pages=total_pages
+    )
+
+
+@router.get("/my/tasks")
+async def get_my_tasks(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get issues assigned to the current official/engineer or in their ward."""
+    user_role = current_user.get("role", "").lower()
+    
+    # Allow officials, engineers, and admins
+    if user_role not in ["official", "admin", "engineer"]:
+        raise HTTPException(status_code=403, detail="Official or Engineer access required")
+    
+    # Get user's ward assignment if any
+    user_id = current_user["id"]
+    user_result = await db.execute(select(User).where(User.id == user_id))
+    user_obj = user_result.scalar_one_or_none()
+    
+    # Build query - get issues assigned to user OR in user's ward
+    conditions = []
+    
+    # Issues directly assigned to this user
+    conditions.append(Issue.assignee_id == user_id)
+    
+    # If user has assigned ward, also get issues in that ward
+    if user_obj and user_obj.assigned_ward_id:
+        conditions.append(Issue.ward_id == user_obj.assigned_ward_id)
+    
+    # Use OR to combine conditions
+    query = select(Issue).where(or_(*conditions)).order_by(Issue.created_at.desc())
+    
+    result = await db.execute(query)
+    issues = result.scalars().all()
+    
+    # Convert to response format with department info
+    return [
+        {
+            "id": str(issue.id),
+            "tracking_id": issue.tracking_id,
+            "title": issue.title,
+            "description": issue.description,
+            "issue_type": issue.issue_type,
+            "status": issue.status,
+            "priority": issue.priority,
+            "latitude": issue.latitude,
+            "longitude": issue.longitude,
+            "address": issue.address,
+            "risk_score": issue.risk_score,
+            "ai_analysis": issue.ai_analysis,
+            "image_urls": issue.image_urls,
+            "ipfs_hash": issue.ipfs_hash,
+            "reporter_id": str(issue.reporter_id) if issue.reporter_id else None,
+            "ward_id": str(issue.ward_id) if issue.ward_id else None,
+            "created_at": issue.created_at.isoformat() if issue.created_at else None,
+            "updated_at": issue.updated_at.isoformat() if issue.updated_at else None,
+            "resolved_at": issue.resolved_at.isoformat() if issue.resolved_at else None,
+            "department": _get_department_for_issue_type(issue.issue_type),
+            "before_image": issue.image_urls[0] if issue.image_urls else None,
+            "after_image": issue.resolution_image_urls[0] if issue.resolution_image_urls else None,
+        }
+        for issue in issues
+    ]
 
 
 @router.get("/{tracking_id}", response_model=IssueResponse)
@@ -768,61 +886,6 @@ async def update_issue_status(
         "new_status": status_update.status.value,
         "blockchain_tx": tx_hash
     }
-
-
-@router.get("/my/reports", response_model=IssueListResponse)
-async def get_my_reports(
-    page: int = 1,
-    per_page: int = 20,
-    current_user: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Get issues reported by current user."""
-    query = select(Issue).where(Issue.reporter_id == current_user["id"])
-    
-    # Get total count
-    count_query = select(func.count(Issue.id)).where(Issue.reporter_id == current_user["id"])
-    total_result = await db.execute(count_query)
-    total = total_result.scalar()
-    
-    # Apply pagination
-    query = query.order_by(Issue.created_at.desc())
-    query = query.offset((page - 1) * per_page).limit(per_page)
-    
-    result = await db.execute(query)
-    issues = result.scalars().all()
-    
-    total_pages = (total + per_page - 1) // per_page
-    
-    return IssueListResponse(
-        items=[
-            IssueResponse(
-                id=str(issue.id),
-                tracking_id=issue.tracking_id,
-                title=issue.title,
-                description=issue.description,
-                issue_type=issue.issue_type,
-                status=issue.status,
-                priority=issue.priority,
-                latitude=issue.latitude,
-                longitude=issue.longitude,
-                address=issue.address,
-                risk_score=issue.risk_score,
-                ai_analysis=issue.ai_analysis,
-                image_urls=issue.image_urls,
-                ipfs_hash=issue.ipfs_hash,
-                blockchain_tx_create=issue.blockchain_tx_create,
-                reporter_id=str(issue.reporter_id),
-                created_at=issue.created_at,
-                updated_at=issue.updated_at
-            )
-            for issue in issues
-        ],
-        total=total,
-        page=page,
-        per_page=per_page,
-        total_pages=total_pages
-    )
 
 
 @router.post("/{tracking_id}/resolve")
@@ -1366,70 +1429,6 @@ async def close_issue(
         }
     
     return response
-
-
-@router.get("/my/tasks")
-async def get_my_tasks(
-    current_user: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Get issues assigned to the current official/engineer or in their ward."""
-    user_role = current_user.get("role", "").lower()
-    
-    # Allow officials, engineers, and admins
-    if user_role not in ["official", "admin", "engineer"]:
-        raise HTTPException(status_code=403, detail="Official or Engineer access required")
-    
-    # Get user's ward assignment if any
-    user_id = current_user["id"]
-    user_result = await db.execute(select(User).where(User.id == user_id))
-    user_obj = user_result.scalar_one_or_none()
-    
-    # Build query - get issues assigned to user OR in user's ward
-    conditions = []
-    
-    # Issues directly assigned to this user
-    conditions.append(Issue.assignee_id == user_id)
-    
-    # If user has assigned ward, also get issues in that ward
-    if user_obj and user_obj.assigned_ward_id:
-        conditions.append(Issue.ward_id == user_obj.assigned_ward_id)
-    
-    # Use OR to combine conditions
-    from sqlalchemy import or_
-    query = select(Issue).where(or_(*conditions)).order_by(Issue.created_at.desc())
-    
-    result = await db.execute(query)
-    issues = result.scalars().all()
-    
-    # Convert to response format with department info
-    return [
-        {
-            "id": str(issue.id),
-            "tracking_id": issue.tracking_id,
-            "title": issue.title,
-            "description": issue.description,
-            "issue_type": issue.issue_type,
-            "status": issue.status,
-            "priority": issue.priority,
-            "latitude": issue.latitude,
-            "longitude": issue.longitude,
-            "address": issue.address,
-            "risk_score": issue.risk_score,
-            "ai_analysis": issue.ai_analysis,
-            "image_urls": issue.image_urls,
-            "ipfs_hash": issue.ipfs_hash,
-            "reporter_id": str(issue.reporter_id) if issue.reporter_id else None,
-            "ward_id": str(issue.ward_id) if issue.ward_id else None,
-            "created_at": issue.created_at.isoformat() if issue.created_at else None,
-            "updated_at": issue.updated_at.isoformat() if issue.updated_at else None,
-            "resolved_at": issue.resolved_at.isoformat() if issue.resolved_at else None,
-            "department": _get_department_for_issue_type(issue.issue_type),
-            "before_image": issue.image_urls[0] if issue.image_urls else None,
-            "after_image": issue.resolution_image_urls[0] if issue.resolution_image_urls else None,
-        }
-        for issue in issues
-    ]
 
 
 def _get_department_for_issue_type(issue_type: str) -> str:

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:geolocator_android/geolocator_android.dart';
 
 import 'package:flutter_animate/flutter_animate.dart';
 import '../config/theme.dart';
@@ -18,7 +19,7 @@ class CameraScreen extends StatefulWidget {
 }
 
 class _CameraScreenState extends State<CameraScreen> {
-  String _gpsStatus = 'acquiring'; // acquiring, locked, error
+  String _gpsStatus = 'idle'; // idle, acquiring, locked, error
   Position? _position;
   String? _address;
   Map<String, dynamic>? _wardInfo;
@@ -30,84 +31,133 @@ class _CameraScreenState extends State<CameraScreen> {
     _acquireLocation();
   }
 
-  Future<void> _acquireLocation() async {
-    setState(() {
-      _gpsStatus = 'acquiring';
-      _error = null;
-    });
+  Future<void> _acquireLocation({bool force = false}) async {
+    if (_gpsStatus == 'acquiring' && !force) return;
+
+    debugPrint('CivicLens: Starting location acquisition...');
+    if (mounted) {
+      setState(() {
+        _gpsStatus = 'acquiring';
+        _error = null;
+      });
+    }
 
     try {
-      // Check if location services are enabled
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        setState(() {
-          _gpsStatus = 'error';
-          _error = 'Location services are disabled';
-        });
+        debugPrint('CivicLens: Location services disabled');
+        setState(() { _gpsStatus = 'error'; _error = 'Location disabled'; });
         return;
       }
 
-      // Check permissions
       LocationPermission permission = await Geolocator.checkPermission();
+      debugPrint('CivicLens: Permission state: $permission');
+      
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          setState(() {
-            _gpsStatus = 'error';
-            _error = 'Location permission denied';
-          });
+          debugPrint('CivicLens: Permission denied');
+          setState(() { _gpsStatus = 'error'; _error = 'Permission denied'; });
           return;
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
-        setState(() {
-          _gpsStatus = 'error';
-          _error = 'Permission permanently denied';
-        });
+        debugPrint('CivicLens: Permission permanently denied');
+        setState(() { _gpsStatus = 'error'; _error = 'Permanent permission error'; });
         return;
       }
 
-      // Get position
+      // Step 1: Immediate last known position
+      debugPrint('CivicLens: Fetching last known position...');
+      final lastKnown = await Geolocator.getLastKnownPosition();
+      if (lastKnown != null && mounted) {
+        debugPrint('CivicLens: Last known: ${lastKnown.latitude}, ${lastKnown.longitude}');
+        setState(() {
+          _position = lastKnown;
+          _gpsStatus = 'locked';
+        });
+        _updateAddressAndWard(lastKnown.latitude, lastKnown.longitude);
+      }
+
+      // Step 2: Fresh GPS Fix with high accuracy and Android-specific settings
+      debugPrint('CivicLens: Requesting fresh GPS fix...');
+      
+      final androidSettings = AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 0,
+        forceLocationManager: true, // Vital for some Android devices
+        intervalDuration: Duration(seconds: 5),
+      );
+
       final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 15),
+        locationSettings: androidSettings,
+        timeLimit: const Duration(seconds: 12), // Faster primary timeout
       );
 
-      setState(() {
-        _position = position;
-        _gpsStatus = 'locked';
-      });
-
-      // Get address
-      final address = await ApiService.reverseGeocode(
-        position.latitude,
-        position.longitude,
-      );
-      if (mounted && address != null) {
-        setState(() => _address = address);
-      }
-
-      // Get ward info
-      final wardInfo = await ApiService.identifyWard(
-        position.latitude,
-        position.longitude,
-      );
-      if (mounted && wardInfo != null) {
-        setState(() => _wardInfo = wardInfo);
-      }
-    } catch (e) {
+      debugPrint('CivicLens: Fresh fix: ${position.latitude}, ${position.longitude}');
       if (mounted) {
         setState(() {
-          _gpsStatus = 'error';
-          _error = 'Unable to get location';
+          _position = position;
+          _gpsStatus = 'locked';
         });
+        _updateAddressAndWard(position.latitude, position.longitude);
+      }
+    } catch (e) {
+      debugPrint('CivicLens: High accuracy error: $e. Trying coarse fallback...');
+      try {
+        final coarsePosition = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            distanceFilter: 0,
+          ),
+          timeLimit: const Duration(seconds: 10),
+        );
+        debugPrint('CivicLens: Coarse fix obtained.');
+        if (mounted) {
+          setState(() {
+            _position = coarsePosition;
+            _gpsStatus = 'locked';
+          });
+          _updateAddressAndWard(coarsePosition.latitude, coarsePosition.longitude);
+        }
+      } catch (e2) {
+        debugPrint('CivicLens: Coarse fallback failed: $e2');
+        if (mounted) {
+          if (_position != null) {
+            setState(() { _gpsStatus = 'locked'; });
+          } else {
+            setState(() {
+              _gpsStatus = 'error';
+              _error = 'GPS Signal Weak. Visit an open area.';
+            });
+          }
+        }
       }
     }
   }
 
+  Future<void> _updateAddressAndWard(double lat, double lng) async {
+    final results = await Future.wait([
+      ApiService.reverseGeocode(lat, lng),
+      ApiService.identifyWard(lat, lng),
+    ]);
+
+    if (mounted) {
+      setState(() {
+        _address = results[0] as String?;
+        _wardInfo = results[1] as Map<String, dynamic>?;
+      });
+    }
+  }
+
   Future<void> _captureImage({bool fromGallery = false}) async {
-    if (_position == null) return;
+    if (_position == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please wait for location lock')),
+      );
+      return;
+    }
 
     final picker = ImagePicker();
     final XFile? image = await picker.pickImage(
@@ -132,8 +182,78 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
+  void _showManualLocationDialog() {
+    final latController = TextEditingController(text: _position?.latitude.toString() ?? '');
+    final lngController = TextEditingController(text: _position?.longitude.toString() ?? '');
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Manual Coordinates (Debug)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: latController,
+              decoration: const InputDecoration(labelText: 'Latitude'),
+              keyboardType: TextInputType.number,
+            ),
+            TextField(
+              controller: lngController,
+              decoration: const InputDecoration(labelText: 'Longitude'),
+              keyboardType: TextInputType.number,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final lat = double.tryParse(latController.text);
+              final lng = double.tryParse(lngController.text);
+              if (lat != null && lng != null) {
+                Navigator.pop(context);
+                setState(() {
+                  _gpsStatus = 'locked';
+                  _position = Position(
+                    latitude: lat,
+                    longitude: lng,
+                    timestamp: DateTime.now(),
+                    accuracy: 0,
+                    altitude: 0,
+                    heading: 0,
+                    speed: 0,
+                    speedAccuracy: 0,
+                    altitudeAccuracy: 0,
+                    headingAccuracy: 0,
+                  );
+                });
+                
+                // Refresh ward info for these coordinates
+                final wardInfo = await ApiService.identifyWard(lat, lng);
+                final address = await ApiService.reverseGeocode(lat, lng);
+                if (mounted) {
+                  setState(() {
+                    _wardInfo = wardInfo;
+                    _address = address;
+                  });
+                }
+              }
+            },
+            child: const Text('Override'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    debugPrint('CivicLens: CameraScreen build. GPS: $_gpsStatus, Pos: ${_position != null ? 'Yes' : 'No'}');
     final bool canCapture = _gpsStatus == 'locked' && _position != null;
 
     return Scaffold(
@@ -181,216 +301,169 @@ class _CameraScreenState extends State<CameraScreen> {
             // GPS Status Card
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: GlassCard(
-                borderColor: _gpsStatus == 'locked'
-                    ? AppColors.success
-                    : _gpsStatus == 'error'
-                        ? AppColors.error
-                        : AppColors.warning,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: (_gpsStatus == 'locked'
-                                      ? AppColors.success
-                                      : _gpsStatus == 'error'
-                                          ? AppColors.error
-                                          : AppColors.warning)
-                                  .withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              _gpsStatus == 'locked'
-                                  ? Icons.my_location_rounded
-                                  : _gpsStatus == 'error'
-                                      ? Icons.location_off_rounded
-                                      : Icons.satellite_alt_rounded,
-                              color: _gpsStatus == 'locked'
-                                  ? AppColors.success
-                                  : _gpsStatus == 'error'
-                                      ? AppColors.error
-                                      : AppColors.warning,
-                              size: 24,
-                            ),
-                          )
-                          .animate(target: _gpsStatus != 'locked' ? 1 : 0)
-                          .shimmer(duration: 2.seconds),
-                          
-                          const SizedBox(width: 12),
-                          
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _gpsStatus == 'locked'
-                                      ? 'LOCATION LOCKED'
-                                      : _gpsStatus == 'error'
-                                          ? 'LOCATION ERROR'
-                                          : 'ACQUIRING SATELLITES...',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                    color: _gpsStatus == 'locked'
+              child: GestureDetector(
+                onLongPress: () => _showManualLocationDialog(),
+                child: GlassCard(
+                  borderColor: _gpsStatus == 'locked'
+                      ? AppColors.success
+                      : _gpsStatus == 'error'
+                          ? AppColors.error
+                          : AppColors.warning,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: (_gpsStatus == 'locked'
                                         ? AppColors.success
                                         : _gpsStatus == 'error'
                                             ? AppColors.error
-                                            : AppColors.warning,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _gpsStatus == 'locked'
-                                      ? 'Precision: ±${_position!.accuracy.toInt()}m'
-                                      : _error ?? 'Triangulating position...',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          
-                          if (_gpsStatus == 'error')
-                            IconButton(
-                              onPressed: _acquireLocation,
-                              icon: const Icon(Icons.refresh_rounded),
-                              color: AppColors.textPrimary,
-                              style: IconButton.styleFrom(
-                                backgroundColor: AppColors.surfaceLight,
+                                            : AppColors.warning)
+                                    .withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                            ),
-                        ],
-                      ),
-                      
-                      if (_position != null) ...[
-                        const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.surfaceLight),
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
+                              child: Icon(
+                                _gpsStatus == 'locked'
+                                    ? Icons.my_location_rounded
+                                    : _gpsStatus == 'error'
+                                        ? Icons.location_off_rounded
+                                        : Icons.satellite_alt_rounded,
+                                color: _gpsStatus == 'locked'
+                                    ? AppColors.success
+                                    : _gpsStatus == 'error'
+                                        ? AppColors.error
+                                        : AppColors.warning,
+                                size: 24,
+                              ),
+                            ).animate(target: _gpsStatus != 'locked' ? 1 : 0).shimmer(duration: 2.seconds),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: _LocationDetail(
-                                      label: 'LATITUDE',
-                                      value: _position!.latitude.toStringAsFixed(6),
+                                  Text(
+                                    _gpsStatus == 'locked'
+                                        ? 'LOCATION LOCKED'
+                                        : _gpsStatus == 'error'
+                                            ? 'LOCATION ERROR'
+                                            : 'ACQUIRING POSITION...',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: _gpsStatus == 'locked'
+                                          ? AppColors.success
+                                          : _gpsStatus == 'error'
+                                              ? AppColors.error
+                                              : AppColors.warning,
+                                      letterSpacing: 0.5,
                                     ),
                                   ),
-                                  Container(width: 1, height: 24, color: AppColors.surfaceLight),
-                                  Expanded(
-                                    child: _LocationDetail(
-                                      label: 'LONGITUDE',
-                                      value: _position!.longitude.toStringAsFixed(6),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _gpsStatus == 'locked'
+                                        ? 'Precision: ±${_position?.accuracy.toInt() ?? 0}m'
+                                        : _error ?? 'Optimizing satellite connection...',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textSecondary,
                                     ),
                                   ),
                                 ],
                               ),
-                              if (_address != null) ...[
-                                const Divider(height: 24, color: AppColors.surfaceLight),
+                            ),
+                            if (_gpsStatus == 'error' || _gpsStatus == 'locked')
+                              IconButton(
+                                onPressed: () => _acquireLocation(force: true),
+                                icon: const Icon(Icons.refresh_rounded),
+                                color: AppColors.textPrimary,
+                                style: IconButton.styleFrom(backgroundColor: AppColors.surfaceLight),
+                                tooltip: 'Refresh GPS',
+                              ),
+                          ],
+                        ),
+                        if (_position != null) ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.surfaceLight),
+                            ),
+                            child: Column(
+                              children: [
                                 Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Icon(
-                                      Icons.place_outlined,
-                                      size: 14,
-                                      color: AppColors.textTertiary,
-                                    ),
-                                    const SizedBox(width: 6),
                                     Expanded(
-                                      child: Text(
-                                        _address!,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textSecondary,
-                                          height: 1.3,
-                                        ),
+                                      child: _LocationDetail(
+                                        label: 'LATITUDE',
+                                        value: _position!.latitude.toStringAsFixed(6),
+                                      ),
+                                    ),
+                                    Container(width: 1, height: 24, color: AppColors.surfaceLight),
+                                    Expanded(
+                                      child: _LocationDetail(
+                                        label: 'LONGITUDE',
+                                        value: _position!.longitude.toStringAsFixed(6),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ],
-                              // Ward Info Section
-                              const Divider(height: 24, color: AppColors.surfaceLight),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.location_city_rounded,
-                                    size: 14,
-                                    color: _wardInfo != null && _wardInfo!['ward'] != null
-                                        ? AppColors.success
-                                        : AppColors.warning,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      _wardInfo != null && _wardInfo!['ward'] != null
-                                          ? 'Ward: ${_wardInfo!['ward']}'
-                                          : 'Ward: Detecting...',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: _wardInfo != null && _wardInfo!['ward'] != null
-                                            ? AppColors.success
-                                            : AppColors.warning,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_wardInfo != null && _wardInfo!['ward'] != null)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.success.withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: const Text(
-                                        'LOCKED',
-                                        style: TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.success,
+                                if (_address != null) ...[
+                                  const Divider(height: 24, color: AppColors.surfaceLight),
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(Icons.place_outlined, size: 14, color: AppColors.textTertiary),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          _address!,
+                                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.3),
                                         ),
                                       ),
-                                    )
-                                  else
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.warning.withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: const Text(
-                                        'PENDING',
-                                        style: TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.warning,
-                                        ),
-                                      ),
-                                    ),
+                                    ],
+                                  ),
                                 ],
-                              ),
-                            ],
+                                const Divider(height: 24, color: AppColors.surfaceLight),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.location_city_rounded,
+                                      size: 14,
+                                      color: _wardInfo != null && _wardInfo!['ward'] != null ? AppColors.success : AppColors.warning,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        _wardInfo != null && _wardInfo!['ward'] != null ? 'Ward: ${_wardInfo!['ward']}' : 'Ward: Detecting...',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: _wardInfo != null && _wardInfo!['ward'] != null ? AppColors.success : AppColors.warning,
+                                        ),
+                                      ),
+                                    ),
+                                    if (_wardInfo != null && _wardInfo!['ward'] != null)
+                                      _buildStatusBadge('LOCKED', AppColors.success)
+                                    else
+                                      _buildStatusBadge('PENDING', AppColors.warning),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ).animate().fadeIn(delay: 200.ms).moveY(begin: 20, end: 0),
+              ).animate().fadeIn(delay: 200.ms).moveY(begin: 20, end: 0),
+            ),
 
             // Main Action Area
             Expanded(
@@ -477,6 +550,24 @@ class _CameraScreenState extends State<CameraScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          color: color,
         ),
       ),
     );

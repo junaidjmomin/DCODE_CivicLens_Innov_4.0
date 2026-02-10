@@ -230,8 +230,8 @@ function IssueMap() {
                 ) : (
                     <div className="map-container" style={{ height: '600px' }}>
                         <MapContainer
-                            center={[19.0760, 72.8777]}
-                            zoom={12}
+                            center={[19.05, 72.95]}
+                            zoom={11}
                             style={{ height: '100%', width: '100%', borderRadius: '12px' }}
                         >
                             <TileLayer
@@ -362,7 +362,7 @@ function IssueMap() {
                         <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Ward Boundaries:</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             <div style={{ width: 24, height: 3, background: '#06b6d4', opacity: 0.6 }} />
-                            Mumbai Ward Borders (from KML)
+                            Ward Borders (from KML)
                         </div>
                     </div>
                 </div>

@@ -1,6 +1,6 @@
 class ApiConfig {
   // Use your computer's local IP address for physical device testing
-  static const String baseUrl = 'http://10.149.215.174:8000'; // Your computer's local network IP
+  static const String baseUrl = 'http://192.168.1.46:8000'; // Updated to machine IP
   static const String apiVersion = '/api/v1';
   
   static String get apiUrl => '$baseUrl$apiVersion';

@@ -52,18 +52,78 @@ class WardResponse(BaseModel):
 
 @router.get("/kml")
 async def get_ward_kml():
-    """Serve the ward boundaries KML file."""
-    kml_path = os.path.join("app", "data", "mumbai_wards.kml")
-    if not os.path.exists(kml_path):
-        # Try absolute path fallback if relative fails
-        kml_path = os.path.abspath(os.path.join(os.getcwd(), "app", "data", "mumbai_wards.kml"))
+    """Serve the merged ward boundaries KML file."""
+    import xml.etree.ElementTree as ET
+    from fastapi.responses import Response
+    
+    data_dir = os.path.join("app", "data")
+    if not os.path.exists(data_dir):
+        data_dir = os.path.abspath(os.path.join(os.getcwd(), "app", "data"))
         
-    if not os.path.exists(kml_path):
+    if not os.path.exists(data_dir):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="KML file not found"
+            detail="Data directory not found"
         )
-    return FileResponse(kml_path, media_type='application/vnd.google-earth.kml+xml')
+        
+    kml_files = [f for f in os.listdir(data_dir) if f.endswith('.kml')]
+    if not kml_files:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No KML files found"
+        )
+        
+    # Create merged KML
+    # KML namespace
+    ns = 'http://www.opengis.net/kml/2.2'
+    ET.register_namespace('', ns)
+    
+    root = ET.Element(f'{{{ns}}}kml')
+    document = ET.SubElement(root, f'{{{ns}}}Document')
+    name = ET.SubElement(document, f'{{{ns}}}name')
+    name.text = "All Wards"
+    
+    for kml_file in kml_files:
+        file_path = os.path.join(data_dir, kml_file)
+        try:
+            tree = ET.parse(file_path)
+            file_root = tree.getroot()
+            
+            # Find all Placemarks and copy them
+            for placemark in file_root.findall('.//{http://www.opengis.net/kml/2.2}Placemark'):
+                name_node = placemark.find('{http://www.opengis.net/kml/2.2}name')
+                ward_name = None
+                
+                if name_node is not None and name_node.text:
+                    ward_name = name_node.text.strip()
+                else:
+                    # Look in ExtendedData
+                    schema_data = placemark.find('.//{http://www.opengis.net/kml/2.2}SchemaData')
+                    if schema_data is not None:
+                        for simple_data in schema_data.findall('{http://www.opengis.net/kml/2.2}SimpleData'):
+                            if simple_data.get('name') in ['ward_lgd_name', 'NAME', 'WARD_NAME', 'ward_name']:
+                                ward_name = simple_data.text.strip()
+                                break
+                
+                if not ward_name:
+                    ward_name = "Unnamed Ward"
+                    
+                if "navi_mumbai" in kml_file:
+                    display_name = f"Navi Mumbai - {ward_name}"
+                else:
+                    display_name = ward_name
+                    
+                # Ensure name node exists and has correct text
+                if name_node is None:
+                    name_node = ET.SubElement(placemark, '{http://www.opengis.net/kml/2.2}name')
+                name_node.text = display_name
+                
+                document.append(placemark)
+        except Exception as e:
+            print(f"Error merging {kml_file}: {e}")
+            
+    kml_string = ET.tostring(root, encoding='utf-8', method='xml')
+    return Response(content=kml_string, media_type='application/vnd.google-earth.kml+xml')
 
 
 class WardListResponse(BaseModel):

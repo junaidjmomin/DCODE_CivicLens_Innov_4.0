@@ -54,14 +54,20 @@ class _TaskListScreenState extends State<TaskListScreen>
 
   List<Issue> _filterTasks(List<Issue> tasks, String status) {
     return tasks.where((t) {
-      final taskStatus = t.status.toLowerCase();
+      final taskStatus = t.status.toLowerCase().replaceAll(' ', '_');
       switch (status) {
         case 'pending':
-          return taskStatus == 'assigned' || taskStatus == 'pending';
+          return taskStatus == 'assigned' || 
+                 taskStatus == 'pending' || 
+                 taskStatus == 'reported' || 
+                 taskStatus == 'ai_verified' || 
+                 taskStatus == 'under_review';
         case 'in_progress':
-          return taskStatus == 'in_progress' || taskStatus == 'in progress';
+          return taskStatus == 'in_progress' || taskStatus == 'work_completed';
         case 'completed':
-          return taskStatus == 'resolved' || taskStatus == 'verified';
+          return taskStatus == 'resolved' || 
+                 taskStatus == 'verified' || 
+                 taskStatus == 'verified_resolved';
         default:
           return true;
       }
@@ -440,6 +446,22 @@ class _TaskCard extends StatelessWidget {
             ),
             if (task.department != null) ...[
               const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.business_outlined,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    task.department!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
                 ],
               ),
             ],

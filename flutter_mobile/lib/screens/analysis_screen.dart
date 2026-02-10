@@ -912,7 +912,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
             const SizedBox(height: 20),
             
             // Tracking ID
-            if (trackingId != null) ..[
+            if (trackingId != null) ...[
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -943,7 +943,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
             ],
             
             // Department
-            if (department != null) ..[
+            if (department != null) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -987,7 +987,7 @@ class _AnalysisScreenState extends State<AnalysisScreen>
             ),
             
             // Blockchain Hash
-            if (blockchainHash != null) ..[
+            if (blockchainHash != null) ...[
               const SizedBox(height: 12),
               GestureDetector(
                 onTap: () {

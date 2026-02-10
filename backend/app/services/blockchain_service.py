@@ -269,10 +269,11 @@ async def record_issue_on_chain(
         
         # Sign and send
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         
-        print(f"✅ Issue recorded on Sepolia: {tx_hash.hex()}")
-        return tx_hash.hex()
+        tx_hex = "0x" + tx_hash.hex()
+        print(f"✅ Issue recorded on Sepolia: {tx_hex}")
+        return tx_hex
         
     except Exception as e:
         print(f"❌ Blockchain error: {e}")
@@ -321,10 +322,11 @@ async def update_issue_status_on_chain(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         
-        print(f"✅ Status updated on chain: {tx_hash.hex()}")
-        return tx_hash.hex()
+        tx_hex = "0x" + tx_hash.hex()
+        print(f"✅ Status updated on chain: {tx_hex}")
+        return tx_hex
         
     except Exception as e:
         print(f"❌ Status update error: {e}")
@@ -369,10 +371,11 @@ async def create_fund_escrow(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         
-        print(f"✅ Escrow created: {tx_hash.hex()}")
-        return tx_hash.hex()
+        tx_hex = "0x" + tx_hash.hex()
+        print(f"✅ Escrow created: {tx_hex}")
+        return tx_hex
         
     except Exception as e:
         print(f"❌ Escrow error: {e}")
@@ -425,10 +428,11 @@ async def verify_and_release_funds(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         
-        print(f"✅ Funds released: {tx_hash.hex()}")
-        return tx_hash.hex()
+        tx_hex = "0x" + tx_hash.hex()
+        print(f"✅ Funds released: {tx_hex}")
+        return tx_hex
         
     except Exception as e:
         print(f"❌ Release error: {e}")
@@ -499,10 +503,11 @@ async def create_audit_record(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
         
-        print(f"✅ Audit record created: {tx_hash.hex()}")
-        return tx_hash.hex()
+        tx_hex = "0x" + tx_hash.hex()
+        print(f"✅ Audit record created: {tx_hex}")
+        return tx_hex
         
     except Exception as e:
         print(f"❌ Audit error: {e}")

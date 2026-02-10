@@ -274,11 +274,14 @@ async def login(
             detail="Account is deactivated"
         )
     
-    # Update last login
+    # Build token response BEFORE commit to access all attributes
+    response = await _build_token_response(user, db)
+    
+    # Update last login and commit
     user.last_login = datetime.utcnow()
     await db.commit()
     
-    return await _build_token_response(user, db)
+    return response
 
 
 @router.post("/login/surveyor", response_model=TokenResponse)
@@ -307,10 +310,14 @@ async def login_surveyor(
             detail="Account is deactivated"
         )
 
+    # Build token response BEFORE commit to access all attributes
+    response = await _build_token_response(user, db)
+    
+    # Update last login and commit
     user.last_login = datetime.utcnow()
     await db.commit()
 
-    return await _build_token_response(user, db)
+    return response
 
 
 @router.post("/login/engineer", response_model=TokenResponse)
@@ -339,10 +346,14 @@ async def login_engineer(
             detail="Account is deactivated"
         )
 
+    # Build token response BEFORE commit to access all attributes
+    response = await _build_token_response(user, db)
+    
+    # Update last login and commit
     user.last_login = datetime.utcnow()
     await db.commit()
 
-    return await _build_token_response(user, db)
+    return response
 
 
 @router.get("/me", response_model=UserResponse)
