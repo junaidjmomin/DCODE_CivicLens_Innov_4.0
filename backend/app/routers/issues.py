@@ -289,7 +289,7 @@ async def create_issue(
             
             image_urls.append(f"/uploads/{tracking_id}/{image.filename}")
     
-    # ===== DUPLICATE DETECTION =====
+    # ===== DUPLICATE DETECTION (logging only, no blocking) =====
     duplicate_info = None
     if image_data:
         duplicate_result = await perceptual_hasher.find_duplicates(
@@ -305,18 +305,12 @@ async def create_issue(
             sim_pct = duplicate_result["similarity"]
             dist_m = existing.get("distance_meters", 0) if existing else 0
             
-            print(f"🚫 DUPLICATE BLOCKED: {sim_pct:.1f}% similar to {existing_tid}, {dist_m}m away")
-            
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "error": "duplicate_detected",
-                    "message": f"This issue appears to be a duplicate of {existing_tid} ({sim_pct:.0f}% match, {dist_m:.0f}m away). Please check existing reports before submitting.",
-                    "existing_tracking_id": existing_tid,
-                    "similarity": sim_pct,
-                    "distance_meters": dist_m
-                }
-            )
+            print(f"ℹ️ Similar issue detected: {sim_pct:.1f}% similar to {existing_tid}, {dist_m}m away (allowing submission)")
+            duplicate_info = {
+                "similar_to": existing_tid,
+                "similarity": sim_pct,
+                "distance_meters": dist_m
+            }
     
     # AI Analysis
     print(f"🔍 Starting AI analysis with image_data: {len(image_data) if image_data else 0} bytes")
@@ -349,36 +343,38 @@ async def create_issue(
     
     print(f"🔍 Detection summary: AI={ai_detected}, User={issue_type}, Search Text: {search_text[:100]}...")
     
-    # ALWAYS apply fuzzy mapping on content first (description/title/AI analysis)
-    fuzzy_detected = None
-    if any(k in search_text for k in ["garbage", "trash", "waste", "debris", "refuse", "dump", "litter", "rubbish"]):
-        fuzzy_detected = "garbage_overflow"
-    elif any(k in search_text for k in ["pothole", "crater", "hole in road", "road hole", "pit"]):
-        fuzzy_detected = "pothole"
-    elif any(k in search_text for k in ["manhole", "drain cover", "sewer", "open drain"]):
-        fuzzy_detected = "open_manhole"
-    elif any(k in search_text for k in ["light", "lamp", "street illumination", "streetlight", "bulb"]):
-        fuzzy_detected = "broken_streetlight"
-    elif any(k in search_text for k in ["water", "leak", "pipe", "burst", "flooding"]):
-        fuzzy_detected = "water_leakage"
-    elif any(k in search_text for k in ["road", "pavement", "asphalt", "cracks", "surface"]):
-        fuzzy_detected = "road_damage"
-    elif any(k in search_text for k in ["drain", "sewage", "clog", "block", "overflow"]):
-        fuzzy_detected = "drainage_block"
+    # Priority: AI detection > User selection > Lighter Fuzzy Mapping > Default
+    detected_type = "other"
     
-    # Priority: fuzzy_detected from content > AI detection > User selection > Default
-    if fuzzy_detected:
-        detected_type = fuzzy_detected
-        print(f"🎯 Content fuzzy mapping: {fuzzy_detected}")
-    elif ai_detected and ai_detected != "other":
+    if ai_detected and ai_detected != "other":
         detected_type = ai_detected
         print(f"🤖 Using AI detection: {ai_detected}")
     elif issue_type and issue_type != "other":
         detected_type = issue_type
         print(f"✅ Using user-selected type: {issue_type}")
     else:
-        detected_type = "other"
-        print(f"⚠️ Using default type: other")
+        # Last resort: light fuzzy mapping if everything else is unknown/other
+        fuzzy_detected = None
+        if any(k in search_text for k in ["garbage", "trash", "waste", "debris", "refuse", "dump"]):
+            fuzzy_detected = "garbage_overflow"
+        elif any(k in search_text for k in ["pothole", "crater"]):
+            fuzzy_detected = "pothole"
+        elif any(k in search_text for k in ["manhole", "drain cover"]):
+            fuzzy_detected = "open_manhole"
+        elif any(k in search_text for k in ["streetlight", "street light"]):
+            fuzzy_detected = "broken_streetlight"
+        elif any(k in search_text for k in ["water leakage", "pipe burst", "pipe leak"]): # More specific
+            fuzzy_detected = "water_leakage"
+        elif any(k in search_text for k in ["road damage", "crack in road"]):
+            fuzzy_detected = "road_damage"
+        elif any(k in search_text for k in ["drainage block", "sewer block"]):
+            fuzzy_detected = "drainage_block"
+            
+        if fuzzy_detected:
+            detected_type = fuzzy_detected
+            print(f"🎯 Last-resort fuzzy mapping: {fuzzy_detected}")
+        else:
+            print(f"⚠️ Using default type: other")
     
     print(f"DEBUG: AI Detected: {ai_detected}, Final Type: {detected_type}")
     
@@ -1032,30 +1028,38 @@ async def resolve_issue(
         issue.ai_analysis = {}
     issue.ai_analysis["resolution_verification"] = enhanced_comparison
     
-    # If AI explicitly says NOT resolved (incomplete work) → reject
-    if not is_resolved and not requires_manual:
+    # If AI explicitly says NOT resolved AND completion is low → reject
+    # Only reject if clearly incomplete (below 70%) or quality is very poor
+    should_reject = (
+        not is_resolved 
+        and not requires_manual 
+        and completion_pct < 70 
+        and quality_score < 5
+    )
+    
+    if should_reject:
         await db.commit()  # Save after image and verification data
         
         rejection_reasons = []
-        if completion_pct > 0 and completion_pct < 100:
-            rejection_reasons.append(f"Work is only {completion_pct}% complete - must be fully resolved")
+        if completion_pct > 0 and completion_pct < 70:
+            rejection_reasons.append(f"Work is only {completion_pct}% complete - needs at least 70% completion")
         else:
-            rejection_reasons.append("AI detected the issue is NOT fully resolved")
+            rejection_reasons.append("AI could not confirm sufficient resolution of the issue")
         if quality_score > 0 and quality_score < 5:
-            rejection_reasons.append(f"Repair quality insufficient (score: {quality_score}/10)")
+            rejection_reasons.append(f"Repair quality needs improvement (score: {quality_score}/10)")
         
         return {
             "status": "rejected", 
-            "message": "Resolution rejected - the issue is not fully resolved",
+            "message": "Resolution needs more work before it can be accepted",
             "rejection_reasons": rejection_reasons,
             "comparison": enhanced_comparison,
             "issue_status": issue.status.value if hasattr(issue.status, 'value') else str(issue.status),
             "can_close": False,
             "blockchain_recorded": False,
             "recommendations": [
-                "Ensure the issue is 100% completely resolved before resubmitting",
-                "Retake the after image clearly showing the fully resolved area",
-                "Add detailed notes explaining all resolution work performed"
+                "Complete the remaining repair work and resubmit",
+                "Take a clear after photo showing the resolved area",
+                "Add notes explaining what work was performed"
             ]
         }
     

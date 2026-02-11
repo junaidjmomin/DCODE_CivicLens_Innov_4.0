@@ -17,11 +17,29 @@ class WardSelectScreen extends StatefulWidget {
 
 class _WardSelectScreenState extends State<WardSelectScreen> {
   Ward? _selectedWard;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     context.read<AuthProvider>().loadWards();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Ward> _filterWards(List<Ward> wards) {
+    if (_searchQuery.isEmpty) return wards;
+    final query = _searchQuery.toLowerCase();
+    return wards.where((ward) {
+      return ward.name.toLowerCase().contains(query) ||
+             ward.code.toLowerCase().contains(query) ||
+             ward.zone.toLowerCase().contains(query);
+    }).toList();
   }
 
   void _continue() async {
@@ -61,6 +79,7 @@ class _WardSelectScreenState extends State<WardSelectScreen> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final wards = authProvider.wards;
+    final filteredWards = _filterWards(wards);
     
     return PopScope(
       canPop: false,
@@ -107,7 +126,84 @@ class _WardSelectScreenState extends State<WardSelectScreen> {
                     height: 1.5,
                   ),
                 ).animate().fadeIn(delay: 200.ms),
-                const SizedBox(height: 32),
+                const SizedBox(height: 20),
+
+                // Search Bar
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _searchQuery.isNotEmpty
+                          ? AppColors.primary.withValues(alpha: 0.4)
+                          : AppColors.surfaceLight,
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _searchQuery = value),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Search by ward name, code, or zone...',
+                      hintStyle: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w400,
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        color: _searchQuery.isNotEmpty
+                            ? AppColors.primary
+                            : AppColors.textTertiary,
+                        size: 22,
+                      ),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded, size: 20),
+                              color: AppColors.textSecondary,
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                    ),
+                  ),
+                ).animate().fadeIn(delay: 250.ms).slideY(begin: 0.1, end: 0),
+
+                // Results count
+                if (_searchQuery.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 4),
+                    child: Text(
+                      '${filteredWards.length} ward${filteredWards.length != 1 ? 's' : ''} found',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: filteredWards.isEmpty
+                            ? AppColors.error
+                            : AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ).animate().fadeIn(),
+
+                const SizedBox(height: 12),
                 
                 // Ward Selector
                 Expanded(
@@ -125,83 +221,112 @@ class _WardSelectScreenState extends State<WardSelectScreen> {
                             ].animate().fadeIn(),
                           ),
                         )
-                      : ListView.builder(
-                          itemCount: wards.length,
-                          itemBuilder: (context, index) {
-                            final ward = wards[index];
-                            final isSelected = _selectedWard?.id == ward.id;
-                            
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: GlassCard(
-                                onTap: () {
-                                  setState(() => _selectedWard = ward);
-                                },
-                                borderColor: isSelected ? AppColors.primary : null,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 48,
-                                        height: 48,
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? AppColors.primary.withValues(alpha: 0.2)
-                                              : AppColors.surfaceLight,
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Icon(
-                                          Icons.location_city_rounded,
-                                          color: isSelected
-                                              ? AppColors.primary
-                                              : AppColors.textSecondary,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              ward.name,
-                                              style: const TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              '${ward.code} • ${ward.zone}',
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                color: AppColors.textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (isSelected)
-                                        Container(
-                                          width: 24,
-                                          height: 24,
-                                          decoration: const BoxDecoration(
-                                            color: AppColors.primary,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(
-                                            Icons.check,
-                                            size: 16,
-                                            color: Colors.white,
-                                          ),
-                                        ).animate().scale(curve: Curves.elasticOut),
-                                    ],
+                      : filteredWards.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.search_off_rounded,
+                                    size: 48,
+                                    color: AppColors.textTertiary,
                                   ),
-                                ),
-                              ),
-                            ).animate().fadeIn(delay: Duration(milliseconds: 300 + (index * 50))).slideY(begin: 0.1, end: 0);
-                          },
-                        ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'No wards match "$_searchQuery"',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                    child: const Text('Clear Search'),
+                                  ),
+                                ],
+                              ).animate().fadeIn(),
+                            )
+                          : ListView.builder(
+                              itemCount: filteredWards.length,
+                              itemBuilder: (context, index) {
+                                final ward = filteredWards[index];
+                                final isSelected = _selectedWard?.id == ward.id;
+                                
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: GlassCard(
+                                    onTap: () {
+                                      setState(() => _selectedWard = ward);
+                                    },
+                                    borderColor: isSelected ? AppColors.primary : null,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 48,
+                                            height: 48,
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? AppColors.primary.withValues(alpha: 0.2)
+                                                  : AppColors.surfaceLight,
+                                              borderRadius: BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                              Icons.location_city_rounded,
+                                              color: isSelected
+                                                  ? AppColors.primary
+                                                  : AppColors.textSecondary,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 16),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  ward.name,
+                                                  style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  '${ward.code} • ${ward.zone}',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    color: AppColors.textSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (isSelected)
+                                            Container(
+                                              width: 24,
+                                              height: 24,
+                                              decoration: const BoxDecoration(
+                                                color: AppColors.primary,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(
+                                                Icons.check,
+                                                size: 16,
+                                                color: Colors.white,
+                                              ),
+                                            ).animate().scale(curve: Curves.elasticOut),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ).animate().fadeIn(delay: Duration(milliseconds: 100 + (index * 30))).slideY(begin: 0.1, end: 0);
+                              },
+                            ),
                 ),
                 
                 // Info Text
@@ -263,3 +388,4 @@ class _WardSelectScreenState extends State<WardSelectScreen> {
     );
   }
 }
+

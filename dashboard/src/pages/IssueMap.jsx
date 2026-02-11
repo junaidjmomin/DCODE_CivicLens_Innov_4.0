@@ -1,13 +1,26 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, Polygon } from 'react-leaflet';
-import { Filter, Layers, RefreshCw } from 'lucide-react';
+import { Filter, Layers, RefreshCw, Flame, MapPin } from 'lucide-react';
 import { api } from '../services/api';
+import HeatmapLayer from '../components/HeatmapLayer';
 
 const riskColors = {
     critical: '#ef4444',
     high: '#f59e0b',
     medium: '#3b82f6',
     low: '#22c55e'
+};
+
+const typeColors = {
+    pothole: '#ef4444',
+    manhole: '#f59e0b',
+    garbage: '#10b981',
+    streetlight: '#8b5cf6',
+    drainage: '#3b82f6',
+    leakage: '#06b6d4',
+    road_damage: '#f97316',
+    infrastructure: '#ec4899',
+    garbage_overflow: '#10b981'
 };
 
 const typeIcons = {
@@ -18,7 +31,8 @@ const typeIcons = {
     drainage: '🌊',
     leakage: '💧',
     road_damage: '🛣️',
-    infrastructure: '🏗️'
+    infrastructure: '🏗️',
+    garbage_overflow: '🗑️'
 };
 
 function getRiskStatus(score) {
@@ -35,6 +49,8 @@ function IssueMap() {
     const [loading, setLoading] = useState(true);
     const [selectedType, setSelectedType] = useState('all');
     const [wsConnected, setWsConnected] = useState(false);
+    const [showHeatmap, setShowHeatmap] = useState(true);
+    const [showMarkers, setShowMarkers] = useState(true);
     const wsRef = useRef(null);
 
     // Parse KML to extract ward polygons
@@ -169,13 +185,33 @@ function IssueMap() {
         }
     }, [selectedType, issues]);
 
+    // Generate heatmap points from filtered issues
+    // Each point is [lat, lng, intensity]
+    const heatmapPoints = useMemo(() => {
+        return filteredIssues
+            .filter(i => i.latitude && i.longitude)
+            .map(i => [i.latitude, i.longitude, (i.risk_score || 50) / 100]);
+    }, [filteredIssues]);
+
+    // Compute issue type clusters for the heatmap stats
+    const clusterStats = useMemo(() => {
+        const typeCounts = {};
+        filteredIssues.forEach(issue => {
+            const type = issue.issue_type || 'unknown';
+            typeCounts[type] = (typeCounts[type] || 0) + 1;
+        });
+        return Object.entries(typeCounts)
+            .sort((a, b) => b[1] - a[1])
+            .map(([type, count]) => ({ type, count }));
+    }, [filteredIssues]);
+
     const uniqueTypes = ['all', ...new Set(issues.map(i => i.issue_type).filter(Boolean))];
 
     return (
         <div>
             <div className="page-header">
                 <h1>Issue Map</h1>
-                <p>Geospatial visualization of civic issues with ward boundaries</p>
+                <p>Geospatial visualization of civic issues with ward boundaries & heatmaps</p>
             </div>
 
             {/* Filters */}
@@ -197,15 +233,37 @@ function IssueMap() {
                         </button>
                     ))}
 
-                    <button className="btn btn-secondary" style={{ marginLeft: 'auto' }} onClick={loadIssues}>
-                        <RefreshCw size={16} /> Refresh
-                    </button>
+                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.5rem' }}>
+                        {/* Heatmap Toggle */}
+                        <button
+                            className={`btn ${showHeatmap ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ padding: '0.5rem 1rem', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+                            onClick={() => setShowHeatmap(!showHeatmap)}
+                            title="Toggle heatmap overlay"
+                        >
+                            <Flame size={16} /> Heatmap
+                        </button>
+
+                        {/* Markers Toggle */}
+                        <button
+                            className={`btn ${showMarkers ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ padding: '0.5rem 1rem', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+                            onClick={() => setShowMarkers(!showMarkers)}
+                            title="Toggle issue markers"
+                        >
+                            <MapPin size={16} /> Markers
+                        </button>
+
+                        <button className="btn btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.875rem' }} onClick={loadIssues}>
+                            <RefreshCw size={16} /> Refresh
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Stats */}
+            {/* Stats + Cluster Info */}
             <div className="card" style={{ marginBottom: '1.5rem' }}>
-                <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                     <div>
                         <div style={{ fontSize: '0.875rem', color: '#94a3b8', marginBottom: '0.25rem' }}>Total Issues</div>
                         <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{issues.length}</div>
@@ -217,6 +275,36 @@ function IssueMap() {
                     <div>
                         <div style={{ fontSize: '0.875rem', color: '#94a3b8', marginBottom: '0.25rem' }}>Wards Loaded</div>
                         <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{wardBoundaries.length}</div>
+                    </div>
+                    <div>
+                        <div style={{ fontSize: '0.875rem', color: '#94a3b8', marginBottom: '0.25rem' }}>Heatmap Points</div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: 700, color: showHeatmap ? '#f97316' : '#64748b' }}>{heatmapPoints.length}</div>
+                    </div>
+
+                    {/* Issue type cluster badges */}
+                    <div style={{ marginLeft: 'auto' }}>
+                        <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginBottom: '0.5rem' }}>Issue Clusters:</div>
+                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            {clusterStats.slice(0, 6).map(({ type, count }) => (
+                                <span
+                                    key={type}
+                                    onClick={() => setSelectedType(type)}
+                                    style={{
+                                        padding: '0.25rem 0.75rem',
+                                        borderRadius: '20px',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                        background: `${typeColors[type] || '#64748b'}20`,
+                                        color: typeColors[type] || '#64748b',
+                                        cursor: 'pointer',
+                                        border: selectedType === type ? `2px solid ${typeColors[type] || '#64748b'}` : '2px solid transparent',
+                                        transition: 'all 0.2s ease'
+                                    }}
+                                >
+                                    {typeIcons[type] || '📍'} {type.replace(/_/g, ' ')} ({count})
+                                </span>
+                            ))}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -260,8 +348,29 @@ function IssueMap() {
                                 </Polygon>
                             ))}
 
+                            {/* Heatmap Overlay */}
+                            {showHeatmap && heatmapPoints.length > 0 && (
+                                <HeatmapLayer
+                                    points={heatmapPoints}
+                                    options={{
+                                        radius: 30,
+                                        blur: 20,
+                                        maxZoom: 15,
+                                        minOpacity: 0.4,
+                                        gradient: {
+                                            0.1: '#3b82f6',
+                                            0.3: '#06b6d4',
+                                            0.5: '#22c55e',
+                                            0.7: '#f59e0b',
+                                            0.85: '#f97316',
+                                            1.0: '#ef4444'
+                                        }
+                                    }}
+                                />
+                            )}
+
                             {/* Issue Markers */}
-                            {filteredIssues.map(issue => (
+                            {showMarkers && filteredIssues.map(issue => (
                                 issue.latitude && issue.longitude && (
                                     <CircleMarker
                                         key={issue.id}
@@ -356,6 +465,16 @@ function IssueMap() {
                                 <div style={{ width: 16, height: 16, borderRadius: '50%', background: riskColors.low }} />
                                 Low (0-39)
                             </div>
+                        </div>
+                    </div>
+                    <div>
+                        <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Heatmap Density:</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <div style={{
+                                width: 120, height: 12, borderRadius: '6px',
+                                background: 'linear-gradient(to right, #3b82f6, #06b6d4, #22c55e, #f59e0b, #f97316, #ef4444)'
+                            }} />
+                            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Low → High concentration</span>
                         </div>
                     </div>
                     <div>

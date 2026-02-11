@@ -197,6 +197,16 @@ def get_account():
     return Account.from_key(key)
 
 
+def normalize_tx_hash(tx_hash) -> str:
+    """Normalize a transaction hash to a clean 0x-prefixed hex string.
+    Handles both old Web3.py (hex() without 0x) and new (hex() with 0x).
+    """
+    h = tx_hash.hex() if hasattr(tx_hash, 'hex') else str(tx_hash)
+    if h.startswith('0x'):
+        return h
+    return '0x' + h
+
+
 def create_issue_hash(tracking_id: str, timestamp: str = None) -> bytes:
     """Create a unique bytes32 hash for an issue."""
     if timestamp is None:
@@ -269,9 +279,9 @@ async def record_issue_on_chain(
         
         # Sign and send
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction if hasattr(signed_tx, 'rawTransaction') else signed_tx.raw_transaction)
         
-        tx_hex = "0x" + tx_hash.hex()
+        tx_hex = normalize_tx_hash(tx_hash)
         print(f"✅ Issue recorded on Sepolia: {tx_hex}")
         return tx_hex
         
@@ -322,9 +332,9 @@ async def update_issue_status_on_chain(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction if hasattr(signed_tx, 'rawTransaction') else signed_tx.raw_transaction)
         
-        tx_hex = "0x" + tx_hash.hex()
+        tx_hex = normalize_tx_hash(tx_hash)
         print(f"✅ Status updated on chain: {tx_hex}")
         return tx_hex
         
@@ -371,9 +381,9 @@ async def create_fund_escrow(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction if hasattr(signed_tx, 'rawTransaction') else signed_tx.raw_transaction)
         
-        tx_hex = "0x" + tx_hash.hex()
+        tx_hex = normalize_tx_hash(tx_hash)
         print(f"✅ Escrow created: {tx_hex}")
         return tx_hex
         
@@ -428,9 +438,9 @@ async def verify_and_release_funds(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction if hasattr(signed_tx, 'rawTransaction') else signed_tx.raw_transaction)
         
-        tx_hex = "0x" + tx_hash.hex()
+        tx_hex = normalize_tx_hash(tx_hash)
         print(f"✅ Funds released: {tx_hex}")
         return tx_hex
         
@@ -503,9 +513,9 @@ async def create_audit_record(
         })
         
         signed_tx = w3.eth.account.sign_transaction(tx, account.key)
-        tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
+        tx_hash = w3.eth.send_raw_transaction(signed_tx.rawTransaction if hasattr(signed_tx, 'rawTransaction') else signed_tx.raw_transaction)
         
-        tx_hex = "0x" + tx_hash.hex()
+        tx_hex = normalize_tx_hash(tx_hash)
         print(f"✅ Audit record created: {tx_hex}")
         return tx_hex
         

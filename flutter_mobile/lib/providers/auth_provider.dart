@@ -28,18 +28,22 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<bool> loginAsSurveyor() async {
+    return loginAsSurveyorWithCredentials('surveyor@civiclens.com', 'demo123');
+  }
+
+  Future<bool> loginAsSurveyorWithCredentials(String email, String password) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
       // Try to login first
-      bool success = await ApiService.loginSurveyor('surveyor@civiclens.com', 'demo123');
+      bool success = await ApiService.loginSurveyor(email, password);
       
       if (!success) {
-        // Register and login
-        await ApiService.registerSurveyor('Demo Surveyor', 'surveyor@civiclens.com', 'demo123');
-        success = await ApiService.loginSurveyor('surveyor@civiclens.com', 'demo123');
+        // Register and login (auto-register for demo)
+        await ApiService.registerSurveyor('Surveyor', email, password);
+        success = await ApiService.loginSurveyor(email, password);
       }
 
       if (success) {

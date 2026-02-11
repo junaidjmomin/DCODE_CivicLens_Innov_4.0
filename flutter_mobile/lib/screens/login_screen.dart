@@ -7,7 +7,7 @@ import '../providers/auth_provider.dart';
 import '../widgets/glass_card.dart';
 // ...existing code...
 import 'engineer_login_screen.dart';
-import 'home_screen.dart';
+import 'surveyor_login_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -17,25 +17,10 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  void _loginAsSurveyor() async {
-    final authProvider = context.read<AuthProvider>();
-    final success = await authProvider.loginAsSurveyor();
-    
-    if (success && mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-      );
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Connection failed. Is backend running?'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          margin: const EdgeInsets.all(20),
-        ),
-      );
-    }
+  void _selectSurveyor() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SurveyorLoginScreen()),
+    );
   }
 
   void _selectWard() {
@@ -169,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         icon: Icons.radar_outlined,
                         title: 'Field Surveyor',
                         subtitle: 'On-site reporting & data collection',
-                        onTap: authProvider.isLoading ? null : _loginAsSurveyor,
+                        onTap: authProvider.isLoading ? null : _selectSurveyor,
                         isLoading: authProvider.isLoading,
                         delay: 800.ms,
                       ),

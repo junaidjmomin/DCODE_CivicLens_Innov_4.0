@@ -24,6 +24,7 @@ function FundTracking() {
     const [loading, setLoading] = useState(true);
     const [approvingId, setApprovingId] = useState(null);
     const [newAmount, setNewAmount] = useState('');
+    const [selectedFund, setSelectedFund] = useState(null);
 
     // Real-time updates state
     const [wsConnected, setWsConnected] = useState(false);
@@ -193,16 +194,32 @@ function FundTracking() {
 
     const handleApprove = async (fundId) => {
         if (!newAmount) return alert('Enter approved amount');
+
+        // Prompt for admin credentials
+        const email = prompt('Admin Login Required\n\nEmail:', 'admin@civiclens.com');
+        if (!email) return;
+        const password = prompt('Enter admin password:', 'admin123');
+        if (!password) return;
+
         try {
-            await api.request(`POST /funds/${fundId}/approve`, {
-                approved_amount: parseFloat(newAmount)
+            // Step 1: Login to get JWT token
+            const loginResult = await api.login(email, password);
+            if (!loginResult.access_token) {
+                alert('Login failed: Invalid credentials');
+                return;
+            }
+
+            // Step 2: Approve with authenticated token
+            await api.request(`/funds/${fundId}/approve?approved_amount=${parseFloat(newAmount)}`, {
+                method: 'POST'
             });
             setApprovingId(null);
             setNewAmount('');
             fetchData();
-            alert('Funds released successfully!');
+            alert('✅ Funds approved and released successfully!');
         } catch (err) {
-            alert('Approval failed');
+            console.error('Approval error:', err);
+            alert('Approval failed: ' + err.message);
         }
     };
 
@@ -382,28 +399,19 @@ function FundTracking() {
                                     </span>
                                 </td>
                                 <td>
-                                    {fund.status === 'audit_pending' ? (
-                                        approvingId === fund.id ? (
-                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                <button onClick={() => handleApprove(fund.id)} className="btn btn-primary" style={{ padding: '4px 8px', fontSize: '12px' }}>Confirm</button>
-                                                <button onClick={() => setApprovingId(null)} className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '12px' }}>Cancel</button>
-                                            </div>
-                                        ) : (
-                                            <button onClick={() => { setApprovingId(fund.id); setNewAmount(fund.approved_amount || fund.estimated_amount); }} className="btn btn-primary" style={{ padding: '4px 12px', fontSize: '12px' }}>Review & Approve</button>
-                                        )
-                                    ) : (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                                            {fund.bill_image_url && (
-                                                <a href={`http://localhost:8000${fund.bill_image_url}`} target="_blank" rel="noreferrer" style={{ color: '#8b5cf6', textDecoration: 'none', fontSize: '0.875rem' }}>View Bill <ExternalLink size={10} /></a>
-                                            )}
-                                            {fund.escrow_tx_hash && (
-                                                <a href={`https://sepolia.etherscan.io/tx/${fund.escrow_tx_hash}`} target="_blank" rel="noreferrer" style={{ color: '#3b82f6', textDecoration: 'none', fontSize: '0.875rem' }}>Escrow Proof <ExternalLink size={10} /></a>
-                                            )}
-                                            {fund.release_tx_hash && (
-                                                <a href={`https://sepolia.etherscan.io/tx/${fund.release_tx_hash}`} target="_blank" rel="noreferrer" style={{ color: '#22c55e', textDecoration: 'none', fontSize: '0.875rem' }}>Release Proof <ExternalLink size={10} /></a>
-                                            )}
-                                        </div>
-                                    )}
+                                    <button
+                                        onClick={() => setSelectedFund(fund)}
+                                        className="btn btn-secondary"
+                                        style={{
+                                            padding: '4px 12px',
+                                            fontSize: '12px',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '4px'
+                                        }}
+                                    >
+                                        <FileText size={12} /> View Details
+                                    </button>
                                 </td>
                             </tr>
                         )) : (
@@ -488,6 +496,202 @@ function FundTracking() {
                                 </div>
                             </div>
                         ))}
+                    </div>
+                </div>
+            )}
+
+            {/* Fund Details Modal */}
+            {selectedFund && (
+                <div style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: 'rgba(15, 23, 42, 0.6)',
+                    backdropFilter: 'blur(4px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 50
+                }} onClick={() => setSelectedFund(null)}>
+                    <div style={{
+                        background: 'white',
+                        borderRadius: '16px',
+                        width: '90%',
+                        maxWidth: '600px',
+                        maxHeight: '90vh',
+                        overflow: 'hidden',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
+                    }} onClick={e => e.stopPropagation()}>
+
+                        {/* Header */}
+                        <div style={{
+                            padding: '1.5rem',
+                            borderBottom: '1px solid #e2e8f0',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            background: '#f8fafc'
+                        }}>
+                            <div>
+                                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
+                                    Fund Request Details
+                                </h2>
+                                <p style={{ margin: '0.25rem 0 0', fontSize: '0.875rem', color: '#64748b', fontFamily: 'monospace' }}>
+                                    REF: {selectedFund.fund_reference}
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setSelectedFund(null)}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                            >
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                                </svg>
+                            </button>
+                        </div>
+
+                        {/* Content */}
+                        <div style={{ padding: '1.5rem', overflowY: 'auto' }}>
+
+                            {/* Status Badge */}
+                            <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                                <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.375rem',
+                                    padding: '0.375rem 1rem',
+                                    borderRadius: '9999px',
+                                    fontSize: '0.875rem',
+                                    fontWeight: 600,
+                                    background: `${statusColors[selectedFund.status] || '#64748b'}20`,
+                                    color: statusColors[selectedFund.status] || '#64748b'
+                                }}>
+                                    {selectedFund.status === 'released' && <CheckCircle size={14} />}
+                                    {selectedFund.status.replace('_', ' ').toUpperCase()}
+                                </span>
+                                <span style={{ fontSize: '0.875rem', color: '#64748b' }}>
+                                    Issued: {new Date(selectedFund.created_at).toLocaleDateString()}
+                                </span>
+                            </div>
+
+                            {/* Bill Details */}
+                            <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '1.25rem', marginBottom: '1.5rem', border: '1px solid #e2e8f0' }}>
+                                <h3 style={{ fontSize: '0.875rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '1rem' }}>
+                                    Uploaded Bill Extraction (AI Verified)
+                                </h3>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.25rem' }}>Contractor Name</div>
+                                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{selectedFund.contractor_name || 'Unknown'}</div>
+                                    </div>
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.25rem' }}>GST Number</div>
+                                        <div style={{ fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>{selectedFund.gst_number || 'N/A'}</div>
+                                    </div>
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.25rem' }}>Bill Date</div>
+                                        <div style={{ fontWeight: 600, color: '#0f172a' }}>
+                                            {selectedFund.bill_date ? new Date(selectedFund.bill_date).toLocaleDateString() : 'N/A'}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.25rem' }}>Issue Type</div>
+                                        <div style={{ fontWeight: 600, color: '#0f172a', textTransform: 'capitalize' }}>
+                                            {(selectedFund.bill_issue_type || 'N/A').replace('_', ' ')}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div style={{
+                                    padding: '0.75rem',
+                                    background: 'rgba(59, 130, 246, 0.05)',
+                                    borderRadius: '8px',
+                                    border: '1px dashed rgba(59, 130, 246, 0.3)',
+                                    marginBottom: '1rem',
+                                    color: '#1e40af',
+                                    fontSize: '0.8rem',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.5rem'
+                                }}>
+                                    <Shield size={14} />
+                                    <span>Note: This amount is subtracted from the allocated budget of <strong>PWD (Public Works Department)</strong>.</span>
+                                </div>
+
+                                <div style={{ borderTop: '1px solid #cbd5e1', paddingTop: '1rem', marginTop: '0.5rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                                        <span style={{ color: '#64748b' }}>Tax Amount (GST)</span>
+                                        <span style={{ fontWeight: 600 }}>₹{selectedFund.bill_tax_amount?.toLocaleString() || '0.00'}</span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span style={{ color: '#0f172a', fontWeight: 600 }}>Total Amount</span>
+                                        <span style={{ fontSize: '1.25rem', fontWeight: 700, color: '#3b82f6' }}>
+                                            ₹{selectedFund.bill_total_amount?.toLocaleString() || selectedFund.estimated_amount?.toLocaleString()}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Line Items Table */}
+                            {selectedFund.bill_items && selectedFund.bill_items.length > 0 && (
+                                <div style={{ marginBottom: '1.5rem' }}>
+                                    <h3 style={{ fontSize: '0.875rem', fontWeight: 700, color: '#475569', marginBottom: '0.75rem' }}>
+                                        Itemized Breakdown
+                                    </h3>
+                                    <table style={{ width: '100%', fontSize: '0.875rem', borderCollapse: 'collapse' }}>
+                                        <thead>
+                                            <tr style={{ borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
+                                                <th style={{ padding: '0.5rem', color: '#64748b' }}>Description</th>
+                                                <th style={{ padding: '0.5rem', color: '#64748b', textAlign: 'right' }}>Qty</th>
+                                                <th style={{ padding: '0.5rem', color: '#64748b', textAlign: 'right' }}>Rate</th>
+                                                <th style={{ padding: '0.5rem', color: '#64748b', textAlign: 'right' }}>Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {selectedFund.bill_items.map((item, idx) => (
+                                                <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                                    <td style={{ padding: '0.5rem', color: '#334155' }}>{item.description}</td>
+                                                    <td style={{ padding: '0.5rem', textAlign: 'right', fontFamily: 'monospace' }}>{item.quantity}</td>
+                                                    <td style={{ padding: '0.5rem', textAlign: 'right', fontFamily: 'monospace' }}>₹{item.rate}</td>
+                                                    <td style={{ padding: '0.5rem', textAlign: 'right', fontWeight: 600 }}>₹{item.amount}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+
+                            {/* Proof Links */}
+                            <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
+                                {selectedFund.bill_image_url && (
+                                    <a href={`http://localhost:8000${selectedFund.bill_image_url}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="btn btn-secondary"
+                                        style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                                    >
+                                        <FileText size={16} /> View Original Bill
+                                    </a>
+                                )}
+                                {selectedFund.release_tx_hash && (
+                                    <a href={`https://sepolia.etherscan.io/tx/${selectedFund.release_tx_hash}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="btn btn-primary"
+                                        style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                                    >
+                                        <ExternalLink size={16} /> Blockchain Proof
+                                    </a>
+                                )}
+                            </div>
+
+                        </div>
                     </div>
                 </div>
             )}

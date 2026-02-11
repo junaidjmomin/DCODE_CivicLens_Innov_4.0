@@ -9,6 +9,7 @@ load_dotenv()
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 HUGGINGFACE_API_KEY = os.getenv("HUGGINGFACE_API_KEY", "") or os.getenv("HF_API_KEY", "")
 
 # Issue types for classification
@@ -39,15 +40,18 @@ STRICT CLASSIFICATION TAXONOMY:
 OUTPUT JSON SPECIFICATION:
 {
   "detected_type": "string (from taxonomy)",
+  "work_status": "string (new_report, work_in_progress, resolved_verified)",
   "confidence": "float (0.0 to 1.0)",
   "severity_assessment": "string (critical, high, medium, low)",
-  "reasoning": "Detailed technical explanation of what you see (e.g., 'Visible 10cm deep pothole in asphalt', 'Overflowing bin with plastic waste')",
+  "reasoning": "Detailed technical explanation focusing on work state (e.g., 'Freshly paved asphalt patch, fully sealed', 'Partial fill with deep void remaining')",
   "estimated_repair_days": "integer",
-  "estimated_repair_cost": "string (Estimated INR range, e.g. 5000-15000)",
+  "estimated_repair_cost": "string (Estimated INR range)",
   "safety_risk": "boolean",
-  "recommended_department": "string (PWD, Sanitation, Water, Electrical, etc.)",
-  "authenticity_score": "float (0.0 to 1.0)"
+  "recommended_department": "string",
+  "authenticity_score": "float"
 }
+
+Observe the SURFACE integrity. If you see a smooth, level patch without holes, mark 'resolved_verified'. If you see active construction or an incomplete fill, mark 'work_in_progress'. If the original issue is untouched, mark 'new_report'.
 
 Be extremely observant. Check for background context, size of the defect, and impact on traffic/pedestrians.
 Respond ONLY with valid JSON."""
@@ -62,7 +66,7 @@ async def analyze_with_gemini(image_base64: str, description: str = "") -> Optio
     
     try:
         async with httpx.AsyncClient() as client:
-            # Gemini API endpoint - using gemini-2.5-flash (latest and best)
+            # Gemini API endpoint - using gemini-2.5-flash (User requested version)
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
             
             payload = {
@@ -167,6 +171,53 @@ async def analyze_with_openai(image_base64: str, description: str = "") -> Optio
         return None
 
 
+async def analyze_with_groq(image_base64: str, description: str = "") -> Optional[Dict[str, Any]]:
+    """
+    Analyze image using Groq Llama-3.2 Vision API (Free/Fast).
+    """
+    if not GROQ_API_KEY:
+        return None
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            
+            payload = {
+                "model": "llama-3.2-11b-vision-preview",
+                "messages": [
+                    {"role": "system", "content": ANALYSIS_PROMPT},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": f"Context: {description}" if description else "Analyze this civic issue."},
+                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+                        ]
+                    }
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.1
+            }
+            
+            response = await client.post(
+                url,
+                json=payload,
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+                timeout=30.0
+            )
+            
+            if response.status_code == 200:
+                result = response.json()
+                content = result["choices"][0]["message"]["content"]
+                import json
+                return json.loads(content)
+            else:
+                print(f"Groq Vision error: {response.status_code} - {response.text}")
+                return None
+    except Exception as e:
+        print(f"Groq analysis error: {e}")
+        return None
+
+
 async def analyze_civic_issue(
     image_data: bytes = None,
     description: str = "",
@@ -174,7 +225,7 @@ async def analyze_civic_issue(
 ) -> Dict[str, Any]:
     """
     Main function to analyze a civic issue image.
-    Uses Gemini as primary, OpenAI as fallback.
+    Uses Gemini as primary, Groq as secondary (free), OpenAI as fallback.
     
     Args:
         image_data: Raw image bytes
@@ -204,8 +255,18 @@ async def analyze_civic_issue(
     # Convert image to base64
     image_base64 = base64.b64encode(image_data).decode("utf-8")
     
-    # Try Gemini first (best for vision tasks)
-    print("🔍 Analyzing with Gemini...")
+    # Try Groq Vision first (Free & Fast)
+    print("🔍 Analyzing with Groq Vision...")
+    result = await analyze_with_groq(image_base64, description)
+    if result:
+        print(f"✅ Groq Result: {result.get('detected_type')} (Confidence: {result.get('confidence')})")
+        result["ai_provider"] = "groq"
+        if location:
+            result["analyzed_location"] = {"lat": location[0], "lng": location[1]}
+        return result
+    
+    # Fallback to Gemini (best for vision tasks)
+    print("� Falling back to Gemini...")
     result = await analyze_with_gemini(image_base64, description)
     if result:
         print(f"✅ Gemini Result: {result.get('detected_type')} (Confidence: {result.get('confidence')})")
@@ -215,7 +276,7 @@ async def analyze_civic_issue(
         return result
     
     # Fallback to OpenAI
-    print("🔍 Falling back to OpenAI...")
+    print("� Falling back to OpenAI...")
     result = await analyze_with_openai(image_base64, description)
     if result:
         print(f"✅ OpenAI Result: {result.get('detected_type')} (Confidence: {result.get('confidence')})")
@@ -251,36 +312,29 @@ async def validate_image_authenticity(image_data: bytes) -> Dict[str, Any]:
     return {"authentic": True, "reason": "Basic validation passed"}
 
 
-COMPARISON_PROMPT = """You are a STRICT civic infrastructure quality auditor. You must be extremely rigorous.
+COMPARISON_PROMPT = """You are a civic infrastructure resolution auditor. Be fair and reasonable in your assessment.
 You are given two images: a 'BEFORE' image showing a civic issue and an 'AFTER' image showing the current state.
-Perform a strict checklist-based audit. You must REJECT partial or incomplete work.
+Perform a practical, real-world assessment of whether the civic issue has been substantially resolved.
 
-CRITICAL RULES:
-- "resolved" must be FALSE if the issue is only PARTIALLY fixed.
-- A pothole that is still visible, even if smaller, is NOT resolved.
-- Garbage that is partially cleared but still present is NOT resolved.
-- Any visible remnant of the original issue means NOT resolved.
-- If the after image shows work in progress but not fully complete, mark as NOT resolved.
-- Only mark "resolved": true when the defect is 100% completely gone with professional quality.
-
-CHECKLIST (ALL must pass for resolved=true):
-1. COMPLETE RESOLUTION: Is the specific defect (pothole, garbage, leak) 100% completely gone? NOT partially - COMPLETELY.
-2. VISUAL CONSISTENCY: Do the background landmarks (walls, trees, poles) match to confirm it's the exact same location?
-3. REPAIR QUALITY: Is the repair workmanship professional (e.g., level asphalt patch, completely cleared area)? Score below 7 = not good enough.
-4. SAFETY CHECK: Are there any leftover debris, hazards, or remnants of the original issue?
+ASSESSMENT GUIDELINES:
+- COMPLETED (true): The original issue is 100% gone. Surfaces are level, sealed, and functional. No visible voids or debris from the original report.
+- PARTIAL (false): Some work has been done, but the core issue persists (e.g., a pothole partially filled but still has a hole/void, garbage partially cleared but a dump remains).
+- UNRESOLVED (false): No work done or minimal superficial changes.
 
 Return a JSON response with:
-1. "resolved": Boolean - true ONLY if defect is 100% gone AND quality_score >= 7. Be strict.
-2. "resolution_confidence": Float 0.0-1.0. Below 0.7 means uncertain, should not mark resolved.
-3. "technical_assessment": Detailed explanation referencing each checklist point. Explain WHY it passes or fails.
-4. "quality_score": Integer 1-10 (10 being perfect). Partial fix = max 4. Mostly done but not complete = max 6.
-5. "visual_consistency": Boolean - true if location matches.
-6. "checklist_results": Object with boolean status for "same_location", "issue_gone", "good_quality", "safe".
-7. "completion_percentage": Integer 0-100 estimating how much of the issue has been resolved.
+1. "resolved": Boolean - ONLY true if the issue is 100% resolved and the site is safe.
+2. "resolution_state": String ("completed", "partial", "unresolved").
+3. "resolution_confidence": Float 0.0-1.0.
+4. "technical_assessment": Focus on visual evidence of completion (e.g., "Patch is not level with road, hole still present at edge").
+5. "quality_score": Integer 1-10.
+6. "visual_consistency": Boolean - do background landmarks match?
+7. "checklist_results": Object with boolean status for "same_location", "issue_fully_gone", "good_quality", "safe".
+8. "completion_percentage": Integer 0-100.
 
-IMPORTANT: When in doubt, mark resolved as FALSE. It is better to require re-submission than to approve incomplete work.
+IMPORTANT: Do not grant 'resolved: true' for partial fixes. If you see a hole in the patch, it is PARTIAL.
 
 Respond ONLY with valid JSON."""
+
 
 async def compare_before_after(before_image_base64: str, after_image_base64: str) -> Dict[str, Any]:
     """
@@ -290,9 +344,11 @@ async def compare_before_after(before_image_base64: str, after_image_base64: str
     default_response = {
         "resolved": False,
         "resolution_confidence": 0.0,
-        "technical_assessment": "Comparison failed - AI quota exceeded",
+        "technical_assessment": "AI verification unavailable - forwarding for manual review",
         "quality_score": 0,
         "visual_consistency": False,
+        "completion_percentage": 0,
+        "requires_manual_review": True,
         "checklist_results": {
             "same_location": False,
             "issue_gone": False,
@@ -305,8 +361,37 @@ async def compare_before_after(before_image_base64: str, after_image_base64: str
         return default_response
 
     try:
-        # Try Gemini first for multi-image comparison
+        # 1. Try Groq Vision first (Free & Fast)
+        if GROQ_API_KEY:
+            print("🔍 Comparing with Groq Vision...")
+            async with httpx.AsyncClient() as client:
+                url = "https://api.groq.com/openai/v1/chat/completions"
+                payload = {
+                    "model": "llama-3.2-11b-vision-preview",
+                    "messages": [
+                        {"role": "system", "content": COMPARISON_PROMPT},
+                        {
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": "Compare these BEFORE and AFTER images of a civic issue."},
+                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{before_image_base64}"}},
+                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{after_image_base64}"}}
+                            ]
+                        }
+                    ],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.1
+                }
+                response = await client.post(url, json=payload, headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}, timeout=30.0)
+                if response.status_code == 200:
+                    result = response.json()
+                    content = result["choices"][0]["message"]["content"]
+                    import json
+                    return json.loads(content.strip())
+
+        # 2. Try Gemini fallback
         if GEMINI_API_KEY:
+            print("🔄 Falling back to Gemini for comparison...")
             async with httpx.AsyncClient() as client:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
                 
@@ -496,7 +581,7 @@ Respond ONLY with valid JSON."""
 async def analyze_bill(image_data: bytes) -> Dict[str, Any]:
     """
     Analyze contractor bill/quotation using AI.
-    Uses Gemini as primary, OpenAI/Groq as fallback.
+    Prioritizes Hugging Face (OCR + Embeddings) to save Gemini/OpenAI quota.
     """
     import base64
     import json
@@ -531,10 +616,8 @@ async def analyze_bill(image_data: bytes) -> Dict[str, Any]:
                 )
                 if response.status_code == 200:
                     data = response.json()
-                    # HF feature-extraction can return [vector] or [[token_vectors]]
                     if isinstance(data, list) and data:
                         if isinstance(data[0], list) and data and all(isinstance(x, (int, float)) for x in data[0]):
-                            # token vectors -> mean pool
                             length = len(data)
                             size = len(data[0])
                             pooled = [0.0] * size
@@ -677,114 +760,179 @@ async def analyze_bill(image_data: bytes) -> Dict[str, Any]:
             return best_line
 
         gst_regex = re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b")
-
-        contractor_line = best_line_for("contractor_name") or ""
-        gst_line = best_line_for("gst_number") or ""
-        total_line = best_line_for("total_amount") or ""
-        tax_line = best_line_for("tax_amount") or ""
-        date_line = best_line_for("date") or ""
-        issue_line = best_line_for("issue_type") or ""
-
-        gst_match = gst_regex.search(ocr_text) or gst_regex.search(gst_line)
+        gst_match = gst_regex.search(ocr_text)
 
         extracted = {
-            "contractor_name": contractor_line or "Unknown",
+            "contractor_name": best_line_for("contractor_name") or "Unknown",
             "gst_number": gst_match.group(0) if gst_match else "N/A",
-            "total_amount": parse_amount(total_line) or 0.0,
-            "tax_amount": parse_amount(tax_line) or 0.0,
-            "date": parse_date(date_line),
-            "issue_type": normalize_issue_type(issue_line or ocr_text),
+            "total_amount": parse_amount(best_line_for("total_amount") or "") or 0.0,
+            "tax_amount": parse_amount(best_line_for("tax_amount") or "") or 0.0,
+            "date": parse_date(best_line_for("date") or ""),
+            "issue_type": normalize_issue_type(best_line_for("issue_type") or ocr_text),
             "items": [],
-            "is_valid": True if gst_match or parse_amount(total_line) else False
+            "is_valid": True if gst_match or parse_amount(best_line_for("total_amount") or "") else False
         }
-
         return extracted
 
-    try:
-        image_base64 = base64.b64encode(image_data).decode("utf-8")
-        
-        # Try Hugging Face OCR + embeddings first
-        if HUGGINGFACE_API_KEY:
-            hf_result = await hf_extract_from_ocr(image_data)
-            if hf_result:
-                return hf_result
+    is_pdf = image_data.startswith(b"%PDF")
+    mime_type = "application/pdf" if is_pdf else "image/jpeg"
 
-        # Try Gemini next
-        if GEMINI_API_KEY:
-            async with httpx.AsyncClient() as client:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-                
-                payload = {
-                    "contents": [
-                        {
+    # Helpers for LLM results
+    def normalize_extracted(data: Dict[str, Any]) -> Dict[str, Any]:
+        """Normalize fields from LLM JSON to standard formats."""
+        if not isinstance(data, dict): return default_response
+        
+        # Merge with defaults to ensure all keys exist
+        result = default_response.copy()
+        result.update(data)
+        
+        # Normalize date
+        if result.get("date"):
+            result["date"] = parse_date(str(result["date"]))
+        
+        # Normalize amounts
+        if isinstance(result.get("total_amount"), str):
+            result["total_amount"] = parse_amount(result["total_amount"])
+        if isinstance(result.get("tax_amount"), str):
+            result["tax_amount"] = parse_amount(result["tax_amount"])
+            
+        return result
+
+    def is_complete_result(data: Dict[str, Any]) -> bool:
+        """Check if the extracted data is high-quality (no unknowns in critical fields)."""
+        return (
+            data.get("contractor_name") != "Unknown" and 
+            data.get("total_amount", 0) > 0 and 
+            data.get("gst_number") != "N/A" and
+            data.get("date") is not None
+        )
+
+    try:
+        # 1. SPECIAL CASE: PDF (Only Gemini supports this well)
+        if is_pdf:
+            if GEMINI_API_KEY:
+                print("🔍 Analyzing PDF bill with Gemini (Expert Mode)...")
+                image_base64 = base64.b64encode(image_data).decode("utf-8")
+                async with httpx.AsyncClient() as client:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+                    payload = {
+                        "contents": [{
                             "parts": [
                                 {"text": BILL_ANALYSIS_PROMPT},
-                                {"text": "Extract monetary details from this bill."},
-                                {
-                                    "inline_data": {
-                                        "mime_type": "image/jpeg",
-                                        "data": image_base64
-                                    }
-                                }
+                                {"text": "STRICT REQUIREMENT: Extract Name, GST, Date, Amount. If you see it, extract it. Don't return N/A if it is visible on the page."},
+                                {"inline_data": {"mime_type": "application/pdf", "data": image_base64}}
                             ]
-                        }
-                    ]
-                }
-                
-                response = await client.post(
-                    url,
-                    json=payload,
-                    headers={"Content-Type": "application/json"},
-                    timeout=30.0
-                )
-                
-                if response.status_code == 200:
-                    result = response.json()
-                    content = result.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
-                    
-                    if content.startswith("```"):
-                        content = content.split("```")[1]
-                        if content.startswith("json"):
-                            content = content[4:]
-                    return json.loads(content.strip())
+                        }]
+                    }
+                    response = await client.post(url, json=payload, headers={"Content-Type": "application/json"}, timeout=45.0)
+                    if response.status_code == 200:
+                        result = response.json()
+                        content = result.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                        if "```json" in content: content = content.split("```json")[1].split("```")[0]
+                        elif "```" in content: content = content.split("```")[1].split("```")[0]
+                        extracted = normalize_extracted(json.loads(content.strip()))
+                        print(f"✅ Gemini PDF Final: {extracted.get('contractor_name')} - ₹{extracted.get('total_amount')}")
+                        return extracted
+            return default_response
 
-        # Fallback to OpenAI
-        if OPENAI_API_KEY:
-            url = "https://api.openai.com/v1/chat/completions"
-            model = "gpt-4o"
-            key = OPENAI_API_KEY
+        # 2. IMAGE PIPELINE (Free-First, Gemini Fallback)
+        image_base64 = base64.b64encode(image_data).decode("utf-8")
 
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    url,
-                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                    json={
-                        "model": model,
+        # Step A: Hugging Face (Free)
+        if HUGGINGFACE_API_KEY:
+            print("🔍 Step 1: Trying Hugging Face OCR...")
+            hf_result = await hf_extract_from_ocr(image_data)
+            if hf_result and is_complete_result(hf_result):
+                print(f"✅ HF Bill Extraction (Complete): {hf_result.get('contractor_name')}")
+                return hf_result
+            print("⚠️ HF result incomplete, trying Groq...")
+
+        # Step B: Groq (Fast Fallback)
+        if GROQ_API_KEY:
+            print("🔄 Step 2: Trying Groq for image bill analysis...")
+            try:
+                async with httpx.AsyncClient() as client:
+                    url = "https://api.groq.com/openai/v1/chat/completions"
+                    payload = {
+                        "model": "llama-3.2-11b-vision-preview",
                         "messages": [
                             {"role": "system", "content": BILL_ANALYSIS_PROMPT},
-                            {
-                                "role": "user",
-                                "content": [
-                                    {"type": "text", "text": "Extract monetary details from this bill."},
-                                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
-                                ]
-                            }
+                            {"role": "user", "content": [
+                                {"type": "text", "text": "Extract all info. Be precise."},
+                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+                            ]}
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.1
+                    }
+                    response = await client.post(url, json=payload, headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}, timeout=30.0)
+                    if response.status_code == 200:
+                        content = response.json()["choices"][0]["message"]["content"]
+                        extracted = normalize_extracted(json.loads(content.strip()))
+                        if is_complete_result(extracted):
+                            print(f"✅ Groq Bill Extraction (Complete): {extracted.get('contractor_name')}")
+                            return extracted
+                        print("⚠️ Groq result incomplete, falling back to Gemini...")
+            except Exception as e:
+                print(f"❌ Groq error: {e}")
+
+        # Step C: Gemini (Expert Fallback - User wants this to be tertiary to save quota)
+        if GEMINI_API_KEY:
+            print("🔄 Step 3: Falling back to Gemini for expert field extraction...")
+            try:
+                async with httpx.AsyncClient() as client:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+                    payload = {
+                        "contents": [{
+                            "parts": [
+                                {"text": BILL_ANALYSIS_PROMPT},
+                                {"text": "EXPERT EXTRACTION: The previous models failed to get all fields. Please scan carefully for Contractor Name, GSTIN, Date, and Amount."},
+                                {"inline_data": {"mime_type": "image/jpeg", "data": image_base64}}
+                            ]
+                        }]
+                    }
+                    response = await client.post(url, json=payload, headers={"Content-Type": "application/json"}, timeout=30.0)
+                    if response.status_code == 200:
+                        result = response.json()
+                        content = result.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                        if "```json" in content: content = content.split("```json")[1].split("```")[0]
+                        elif "```" in content: content = content.split("```")[1].split("```")[0]
+                        extracted = normalize_extracted(json.loads(content.strip()))
+                        print(f"✅ Gemini Expert Final: {extracted.get('contractor_name')}")
+                        return extracted
+            except Exception as e:
+                print(f"❌ Gemini error: {e}")
+
+        # Step D: OpenAI (Final Fallback)
+        if OPENAI_API_KEY:
+            print(" Step 4: Final fallback to OpenAI...")
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {OPENAI_API_KEY}", "Content-Type": "application/json"},
+                    json={
+                        "model": "gpt-4o",
+                        "messages": [
+                            {"role": "system", "content": BILL_ANALYSIS_PROMPT},
+                            {"role": "user", "content": [
+                                {"type": "text", "text": "Extract details from this invoice."},
+                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+                            ]}
                         ],
                         "temperature": 0.1
                     },
                     timeout=60.0
                 )
-
                 if response.status_code == 200:
                     result = response.json()
                     content = result["choices"][0]["message"]["content"]
-                    if content.startswith("```"):
-                        content = content.split("```")[1]
-                        if content.startswith("json"):
-                            content = content[4:]
-                    return json.loads(content.strip())
+                    if "```json" in content: content = content.split("```json")[1].split("```")[0]
+                    extracted = normalize_extracted(json.loads(content.strip()))
+                    return extracted
             
         return default_response
     except Exception as e:
-        print(f"Bill analysis error: {e}")
+        print(f"❌ Bill analysis error: {e}")
         return default_response
+
+
