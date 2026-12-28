@@ -1,16 +1,7 @@
-# civiclens_mobile
+# CivicLens Flutter Client
 
-A new Flutter project.
-
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Separate Flutter/Dart client retained from the team prototype. Dependencies are
+declared in `pubspec.yaml`; API configuration is in `lib/config/api_config.dart`.
+Run `flutter pub get` and configure a local API reachable from the target emulator
+before `flutter run`. Shared demo accounts and ward setup need review. This cleanup
+does not certify Android, iOS, desktop or web builds. See [limitations](../docs/limitations.md).

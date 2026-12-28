@@ -88,7 +88,7 @@ export function HeroSection() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.6 }}
             >
-              Transform how cities resolve civic issues in <span className="font-semibold text-blue-600">hours instead of weeks</span> using AI prioritization and blockchain accountability. Zero corruption, maximum transparency.
+              Explore a <span className="font-semibold text-blue-600">civic reporting prototype</span> combining optional AI classification, risk scoring, and audit-trail experiments. Not a live municipal service.
             </motion.p>
 
             {/* Key Points */}
@@ -101,7 +101,7 @@ export function HeroSection() {
               {[
                 { icon: Brain, text: "AI-Powered Priority" },
                 { icon: Shield, text: "Blockchain Verified" },
-                { icon: Zap, text: "70% Faster Resolution" }
+                { icon: Zap, text: "Prototype Workflow" }
               ].map((item, index) => (
                 <div key={index} className="flex items-center space-x-2 text-sm">
                   <item.icon className="w-5 h-5 text-blue-600" />
@@ -149,7 +149,8 @@ export function HeroSection() {
                 transition={{ type: "spring", stiffness: 300 }}
               >
                 <div className="bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl p-6 text-white">
-                  <h3 className="text-xl font-bold mb-4">Live Dashboard</h3>
+                  <h3 className="text-xl font-bold mb-4">Illustrative Dashboard Layout</h3>
+                  <p className="text-sm mb-4">Sample design values only, not live results.</p>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="bg-white/20 rounded-lg p-4">
                       <p className="text-2xl font-bold">1,247</p>

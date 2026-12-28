@@ -185,10 +185,10 @@ export function HowItWorksSection() {
           transition={{ duration: 0.8, delay: 0.5 }}
         >
           {[
-            { value: "2.4hrs", label: "Average Resolution Time" },
-            { value: "98.2%", label: "Accuracy Rate" },
-            { value: "70%", label: "Faster Than Traditional" },
-            { value: "100%", label: "Transparency Score" }
+            { value: "Capture", label: "Issue Evidence" },
+            { value: "Review", label: "Optional AI Triage" },
+            { value: "Resolve", label: "Engineer Workflow" },
+            { value: "Inspect", label: "Audit Prototype" }
           ].map((stat, index) => (
             <motion.div
               key={stat.label}

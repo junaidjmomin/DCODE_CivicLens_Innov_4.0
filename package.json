@@ -8,10 +8,10 @@
     "mobile"
   ],
   "scripts": {
-    "backend:dev": "cd backend && python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000",
+    "backend:dev": "cd backend && python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000",
     "backend:test": "cd backend && pytest tests/ -v",
-    "dashboard:dev": "cd dashboard && npm run dev",
-    "dashboard:build": "cd dashboard && npm run build",
+    "dashboard:dev": "npm run dev --workspace dashboard --",
+    "dashboard:build": "npm run build --workspace dashboard",
     "blockchain:compile": "cd blockchain && npx hardhat compile",
     "blockchain:test": "cd blockchain && npx hardhat test",
     "blockchain:deploy": "cd blockchain && npx hardhat run scripts/deploy.js",

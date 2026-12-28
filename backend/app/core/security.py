@@ -32,6 +32,8 @@ def get_password_hash(password: str) -> str:
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     """Create JWT access token."""
+    if not settings.jwt_secret_key:
+        raise HTTPException(status_code=503, detail="Local JWT configuration required")
     to_encode = data.copy()
     
     if expires_delta:
@@ -52,6 +54,8 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 
 def decode_access_token(token: str) -> dict:
     """Decode and validate JWT token."""
+    if not settings.jwt_secret_key:
+        raise HTTPException(status_code=503, detail="Local JWT configuration required")
     try:
         payload = jwt.decode(
             token,

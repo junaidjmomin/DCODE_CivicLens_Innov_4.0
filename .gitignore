@@ -10,6 +10,11 @@ venv/
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
+!.env.*.example
+!**/.env.example
+!**/.env.*.example
 
 # Build outputs
 dist/
@@ -46,6 +51,32 @@ mobile/ios/Pods/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local application state and evidence uploads
+.expo/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+backend/uploads/
+backend/logs/
+backend/cache/
+backend/reports/
+backend/ward_issues.json
+backend/error_err.txt
+flutter_mobile/analysis.txt
+flutter_mobile/devices*.json
+flutter_mobile/devices*.txt
+flutter_mobile/emulators*.txt
+
+# Disposable browser automation state (never commit user profiles)
+.browser-profile/
+.chrome-profile/
+chrome-profile*/
+browser-profile*/
+playwright/.cache/
+.next/
+*.tsbuildinfo
 
 # Secrets
 *.pem

@@ -8,7 +8,7 @@ import Reports from './pages/Reports';
 
 function App() {
     return (
-        <Router>
+        <Router basename="/dashboard">
             <div className="app-container">
                 <aside className="sidebar">
                     <div className="logo">

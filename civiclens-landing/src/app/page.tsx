@@ -191,7 +191,7 @@ export default function LandingPage() {
                       </div>
                     ))}
                   </div>
-                  <p>Trusted by <span className="font-bold text-foreground">10,000+</span> citizens</p>
+                  <p><span className="font-bold text-foreground">Hackathon prototype</span>, not a live municipal service</p>
                 </div>
               </motion.div>
 
@@ -437,10 +437,10 @@ export default function LandingPage() {
           <div className="container mx-auto px-4 md:px-6 relative z-10">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
               {[
-                { label: "Faster Resolution", value: "70%" },
-                { label: "Citizen Satisfaction", value: "95%" },
-                { label: "Critical SLA", value: "24hr" },
-                { label: "Transparency", value: "10x" },
+                { label: "Issue Reporting", value: "Capture" },
+                { label: "Optional AI Analysis", value: "Review" },
+                { label: "Engineer Workflow", value: "Resolve" },
+                { label: "Audit Exploration", value: "Inspect" },
               ].map((stat, i) => (
                 <motion.div
                   key={i}
@@ -460,25 +460,26 @@ export default function LandingPage() {
         {/* --- Section 7: Testimonials --- */}
         <section id="testimonials" className="py-24">
           <div className="container mx-auto px-4 md:px-6">
-            <h2 className="text-3xl font-bold text-center mb-16">Trusted by the Community</h2>
+            <h2 className="text-3xl font-bold text-center mb-6">Intended Workflow Roles</h2>
+            <p className="text-center text-muted-foreground mb-16">Prototype scenarios, not customer testimonials or endorsements.</p>
             <div className="grid md:grid-cols-3 gap-8">
               {[
                 {
-                  name: "Priya Sharma",
-                  role: "Resident, Mumbai",
-                  quote: "Reported a broken streetlight at 9 PM, it was fixed by next evening. CivicLens made my neighborhood safer!",
+                  name: "Issue Reporter",
+                  role: "Illustrative role",
+                  quote: "Capture a location and image for a civic issue report.",
                   img: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop"
                 },
                 {
-                  name: "Rajesh Kumar",
-                  role: "Municipal Engineer",
-                  quote: "The AI prioritization helps us focus on critical issues first. Response times have improved dramatically.",
+                  name: "Ward Engineer",
+                  role: "Illustrative role",
+                  quote: "Review assignments and provide resolution evidence.",
                   img: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop"
                 },
                 {
-                  name: "Dr. Anita Desai",
-                  role: "City Administrator",
-                  quote: "Blockchain transparency has eliminated approval fraud. Citizens trust the system again.",
+                  name: "Administrator",
+                  role: "Illustrative role",
+                  quote: "Inspect aggregate issue and fund records in a dashboard.",
                   img: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=100&auto=format&fit=crop"
                 }
               ].map((t, i) => (
@@ -518,7 +519,7 @@ export default function LandingPage() {
             <motion.div {...fadeUp}>
               <h2 className="text-4xl md:text-5xl font-bold mb-6">Ready to Transform Your City?</h2>
               <p className="text-xl md:text-2xl text-white/90 mb-10 max-w-2xl mx-auto">
-                Join thousands of citizens making their communities safer and more accountable.
+                Explore a local prototype of civic reporting and accountability workflows. No adoption or financial outcomes are claimed.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <a href="http://localhost:3000" target="_blank" rel="noopener noreferrer">

@@ -198,9 +198,9 @@ export function CTASection() {
             viewport={{ once: true }}
             transition={{ duration: 0.8, delay: 1.5 }}
           >
-            <p className="text-blue-100 mb-6">Trusted by leading cities worldwide</p>
+            <p className="text-blue-100 mb-6">Built as a civic-technology prototype; no institutional endorsement is implied</p>
             <div className="flex flex-wrap justify-center items-center gap-8 opacity-60">
-              {["Smart City Initiative", "Digital India", "Government of Karnataka", "Municipal Corp"].map((partner, index) => (
+              {["Issue Reporting", "Ward Review", "Resolution Evidence", "Audit Exploration"].map((partner, index) => (
                 <motion.div
                   key={partner}
                   className="text-sm font-medium text-white/80 px-4 py-2 rounded-lg bg-white/10"

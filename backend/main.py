@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
     try:
         print(f"🔗 Connecting to database...")
         print(f"   Type: {'PostgreSQL (Cloud)' if settings.is_postgresql else 'SQLite (Local)'}")
-        print(f"   URL: {settings.async_database_url}")
+        # Database URLs can contain credentials; log only the database type above.
         
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
