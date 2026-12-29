@@ -77,6 +77,6 @@ CivicLens is a team project attributed to **CivicLens Team** in `package.json`.
 The Solidity contracts carry SPDX MIT headers. No sole-authorship claim or
 government or customer endorsement is implied.
 
-The package metadata declares MIT, but this repository contains no standalone
-root license text. Confirm licensing with the original contributors before
-redistribution, and preserve existing third-party notices.
+Original project code is licensed under the [MIT License](LICENSE), unless a
+file or component states otherwise. Contributor credits, existing copyright
+notices, bundled assets and third-party license terms are preserved.
